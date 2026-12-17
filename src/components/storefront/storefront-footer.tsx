@@ -67,9 +67,9 @@ export function StorefrontFooter({ compact = false }: { compact?: boolean }) {
         </nav>
         <Image
           className="footer-ghost"
-          src="/design-reference/assets/delta-footer-wordmark.svg"
-          width={362}
-          height={128}
+          src="/design-reference/assets/delta-logo.svg"
+          width={294}
+          height={73}
           alt=""
           unoptimized
         />

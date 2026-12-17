@@ -378,7 +378,7 @@ p { text-wrap: pretty; }
 
 .site-footer { display: grid; grid-template-columns: minmax(16rem, 1fr) repeat(2, minmax(0, 16.67vw)) minmax(0, 8rem); row-gap: var(--space-8); padding: clamp(3rem, 4.44vw, 4rem) var(--page-gutter) 0; background: var(--color-surface-invert); color: var(--color-inverse); }
 /* Figma 142:5265, on the dedicated row approved 2026-09-27. */
-.footer-ghost { grid-column: 1 / -1; justify-self: start; max-inline-size: min(100%, clamp(9rem, 25.14vw, 22.625rem)); block-size: auto; pointer-events: none; user-select: none; }
+.footer-ghost { grid-column: 1 / -1; justify-self: start; max-inline-size: min(100%, clamp(11rem, 26vw, 24rem)); block-size: auto; opacity: 0.14; pointer-events: none; user-select: none; }
 .footer-identity { display: grid; align-content: start; justify-items: start; gap: var(--space-4); }
 .footer-brand { display: inline-flex; align-items: center; min-block-size: 44px; }
 .footer-identity > p { max-inline-size: 31ch; margin: 0; color: #d0d0d2; }
