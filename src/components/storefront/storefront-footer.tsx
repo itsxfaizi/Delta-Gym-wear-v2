@@ -37,7 +37,7 @@ export function StorefrontFooter({ compact = false }: { compact?: boolean }) {
       <footer id="contact" tabIndex={-1} className="site-footer relative overflow-hidden">
         <section className="footer-identity relative z-10">
           <Link className="footer-brand" href="/" aria-label="Delta Gym Wear home">
-            <Image src="/design-reference/assets/delta-footer-bolt.svg" width={60} height={64} style={{ width: "auto" }} alt="" unoptimized />
+            <Image src="/design-reference/assets/delta-logo.svg" width={140} height={35} style={{ width: "auto", height: "2rem" }} alt="" unoptimized />
           </Link>
           <p>Gymwear for men and women who train with intent. Born in Pakistan, with a focus on fit, movement, and purposeful design.</p>
           <address>

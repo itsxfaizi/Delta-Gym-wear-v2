@@ -37,16 +37,16 @@ test("desktop About preserves campaign parameters and scrolls to its fragment", 
   await expect.poll(() => section.evaluate((element) => Math.abs(element.getBoundingClientRect().top))).toBeLessThan(2);
 });
 
-test("the standalone footer bolt is a working, named home link", async ({ page }) => {
+test("the footer brand wordmark is a working, named home link", async ({ page }) => {
   await page.goto("/shop");
   const link = page.locator("#contact").getByRole("link", { name: "Delta Gym Wear home" });
-  const bolt = link.locator("img");
-  await expect(bolt).toHaveAttribute("src", "/design-reference/assets/delta-footer-bolt.svg");
+  const logo = link.locator("img");
+  await expect(logo).toHaveAttribute("src", "/design-reference/assets/delta-logo.svg");
   await link.scrollIntoViewIfNeeded();
-  await expect.poll(() => bolt.evaluate((image) => image instanceof HTMLImageElement ? image.naturalHeight : 0)).toBe(64);
-  const size = await bolt.boundingBox();
-  expect(size?.height).toBe(64);
-  expect(size?.width).toBeCloseTo(60.2813, 1);
+  await expect.poll(() => logo.evaluate((image) => image instanceof HTMLImageElement ? image.naturalHeight : 0)).toBeGreaterThan(0);
+  const size = await logo.boundingBox();
+  expect(size?.height).toBeCloseTo(32, 1);
+  expect(size?.width ?? 0).toBeGreaterThan(100);
   await link.press("Enter");
   await expect(page).toHaveURL(/\/$/);
 });
