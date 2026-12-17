@@ -1,3 +1,4 @@
+import { isVariantPurchasable } from "@/features/catalog/stock";
 import type { CatalogProduct } from "@/features/catalog/types";
 import { formatMoneyAmount } from "@/lib/money";
 
@@ -40,7 +41,7 @@ export function breadcrumbJsonLd(trail: readonly BreadcrumbTrailItem[]): JsonLdO
 }
 
 export function productJsonLd(product: CatalogProduct): JsonLdObject {
-  const inStock = product.variants.some((variant) => variant.isAvailable);
+  const inStock = product.variants.some(isVariantPurchasable);
 
   return {
     "@context": "https://schema.org",

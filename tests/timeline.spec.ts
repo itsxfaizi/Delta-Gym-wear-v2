@@ -1,128 +1,126 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const INTRO_KEY = "delta-home-intro-seen";
+const SCENES = ["hero", "engineered", "philosophy", "tests", "newsletter-footer"];
 
-async function openDesktopTimeline(page: import("@playwright/test").Page) {
+async function openDesktopLanding(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript((key) => {
-    window.sessionStorage.setItem(key, "true");
-    Object.defineProperty(window, "__deltaPreventedWheel", {
-      configurable: true,
-      value: 0,
-      writable: true,
-    });
-    const nativePreventDefault = Event.prototype.preventDefault;
-    Event.prototype.preventDefault = function preventDefault() {
-      if (this.type === "wheel") {
-        const state = window as typeof window & { __deltaPreventedWheel?: number };
-        state.__deltaPreventedWheel = (state.__deltaPreventedWheel ?? 0) + 1;
-      }
-      nativePreventDefault.call(this);
-    };
-  }, INTRO_KEY);
   await page.goto("/");
-  await expect(page.locator("[data-home-timeline]"), "home exposes the continuous timeline contract").toBeVisible();
-  await expect(page.locator("[data-home-stage]"), "home keeps one pinned stage").toBeVisible();
+  await expect(page.locator("[data-smooth-wrapper]")).toHaveCSS("position", "static");
+  await expect(page.locator(".landing-athlete-strip")).toHaveAttribute("data-fan", "true");
+  await expect(page.locator(".opening-curtain")).not.toBeInViewport();
 }
 
-async function readProgress(page: import("@playwright/test").Page) {
-  return page.locator("[data-home-stage]").evaluate((stage) => {
-    const value = getComputedStyle(stage).getPropertyValue("--timeline-progress").trim();
-    return Number.parseFloat(value);
+function scene(page: Page, name: string) {
+  return page.locator(`[data-landing-scene="${name}"]`);
+}
+
+async function scrollToScene(page: Page, name: string) {
+  const section = scene(page, name);
+  const expectedTop = await section.evaluate(element => {
+    const offset = window.scrollY + element.getBoundingClientRect().top;
+    const top = Math.min(offset, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo(0, top);
+    return offset - top;
   });
+  await expect.poll(() => section.evaluate((element, top) =>
+    Math.abs(element.getBoundingClientRect().top - top), expectedTop,
+  )).toBeLessThan(3);
 }
 
-async function scrollToProgress(page: import("@playwright/test").Page, fraction: number) {
-  await page.evaluate((ratio) => {
-    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-    window.scrollTo(0, Math.max(0, maxScroll * ratio));
-  }, fraction);
-  await page.waitForTimeout(100);
-}
-
-const PROTOTYPE_FRAMES = ["hero", "engineered", "philosophy", "tests", "newsletter-footer"] as const;
-
-test("desktop scroll traverses every verified Figma prototype frame in order", async ({ page }) => {
-  await openDesktopTimeline(page);
-
-  await expect(page.locator("[data-home-timeline]")).toHaveAttribute("data-home-motion", "scrubbed");
-  await expect(page.locator("[data-home-stage]")).toHaveCSS("position", "sticky");
+test("desktop scroll traverses each landing section in design order without pins", async ({ page }) => {
+  await openDesktopLanding(page);
   await expect(page.locator("html")).toHaveCSS("scroll-snap-type", "none");
-  await expect(page.locator("[data-prototype-frame]")).toHaveCount(PROTOTYPE_FRAMES.length);
+  const order = await page.locator("[data-landing-scene]").evaluateAll(sections => sections.map(section => section.getAttribute("data-landing-scene")));
+  expect(order).toEqual(SCENES);
+  await expect(page.locator(".pin-spacer")).toHaveCount(0);
 
-  for (const frame of PROTOTYPE_FRAMES) {
-    await expect(page.locator(`[data-prototype-frame="${frame}"]`)).toBeAttached();
+  for (const name of SCENES) {
+    await scrollToScene(page, name);
+    await expect(scene(page, name)).toBeInViewport();
   }
-
-  const settledFrames: string[] = [];
-  for (const fraction of [0.02, 0.25, 0.48, 0.72, 0.96]) {
-    await scrollToProgress(page, fraction);
-    settledFrames.push(await page.locator("[data-home-stage]").getAttribute("data-settled-frame") ?? "");
-  }
-
-  expect(settledFrames).toEqual(PROTOTYPE_FRAMES);
 });
 
-test("wheel input remains native and advances the same continuous progress value", async ({ page }) => {
-  await openDesktopTimeline(page);
-  const before = await readProgress(page);
-
-  await page.mouse.wheel(0, 480);
-  await page.waitForTimeout(200);
-
-  const after = await readProgress(page);
-  const prevented = await page.evaluate(() => {
-    const state = window as typeof window & { __deltaPreventedWheel?: number };
-    return state.__deltaPreventedWheel ?? 0;
+test("wheel input stays native while desktop content follows the scroll", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Event.prototype.preventDefault;
+    Event.prototype.preventDefault = function preventDefault() {
+      if (this.type === "wheel") document.documentElement.dataset.wheelPrevented = "true";
+      original.call(this);
+    };
   });
-  expect(after).toBeGreaterThan(before);
-  expect(prevented).toBe(0);
+  await openDesktopLanding(page);
+  const content = page.locator("[data-smooth-content]");
+  await page.mouse.wheel(0, 480);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => content.evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(-400);
+  expect(await page.locator("html").getAttribute("data-wheel-prevented")).toBeNull();
 });
 
-test("reverse scrolling follows the same deterministic interpolation", async ({ page }) => {
-  await openDesktopTimeline(page);
-
-  await scrollToProgress(page, 0.75);
-  const forwardFrame = await page.locator("[data-home-stage]").getAttribute("data-settled-frame");
-  await scrollToProgress(page, 0.48);
-  const reverseFrame = await page.locator("[data-home-stage]").getAttribute("data-settled-frame");
-  await scrollToProgress(page, 0.75);
-  const replayedFrame = await page.locator("[data-home-stage]").getAttribute("data-settled-frame");
-
-  expect(forwardFrame).toBe("tests");
-  expect(reverseFrame).toBe("philosophy");
-  expect(replayedFrame).toBe("tests");
+test("reversing and replaying desktop scroll restores the section position", async ({ page }) => {
+  await openDesktopLanding(page);
+  await scrollToScene(page, "tests");
+  const forward = await page.evaluate(() => window.scrollY);
+  await scrollToScene(page, "philosophy");
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(forward);
+  await scrollToScene(page, "tests");
+  await expect.poll(() => page.evaluate(y => Math.abs(window.scrollY - y), forward)).toBeLessThan(3);
 });
 
 test("mobile uses normal document flow without a pinned stage or scroll interception", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
-  await page.addInitScript((key) => window.sessionStorage.setItem(key, "true"), INTRO_KEY);
+  await page.setViewportSize({ width: 360, height: 720 });
   await page.goto("/");
+  await expect(page.locator("[data-smooth-wrapper]")).toHaveCSS("position", "static");
+  await expect(page.locator("[data-landing-scene]")).toHaveCount(SCENES.length);
+  await expect(page.locator(".pin-spacer")).toHaveCount(0);
 
-  await expect(page.locator("[data-home-timeline]")).toHaveAttribute("data-home-motion", "flow");
-  await expect(page.locator("[data-home-stage]")).toHaveCSS("position", "static");
-  await expect(page.locator("[data-prototype-frame]")).toHaveCount(PROTOTYPE_FRAMES.length);
-
-  const [initialY, initialHeight] = await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight]);
   await page.mouse.wheel(0, 500);
-  await page.waitForTimeout(100);
-  const scrollY = await page.evaluate(() => window.scrollY);
-  expect(scrollY).toBeGreaterThan(initialY);
-  expect(initialHeight).toBeGreaterThan(720);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(scene(page, "hero")).toBeInViewport();
 });
 
-test("reduced motion skips the intro and renders stable normal-flow frames", async ({ page }) => {
+test("the athlete rail switches between desktop motion and mobile scrolling on resize", async ({ page }) => {
+  await openDesktopLanding(page);
+  const rail = page.locator(".landing-athlete-strip");
+  const wrapper = page.locator("[data-smooth-wrapper]");
+  const firstImage = rail.locator("img").first();
+  await expect(rail).toHaveAttribute("data-fan", "true");
+  await expect(firstImage).toHaveCSS("z-index", "3");
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(wrapper).toHaveCSS("position", "static");
+  await expect(rail).toHaveCSS("overflow-x", "auto");
+  await expect(firstImage).toHaveCSS("z-index", "auto");
+  await rail.evaluate((element) => element.scrollTo({ left: element.scrollWidth, behavior: "instant" }));
+  await expect.poll(() => rail.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  const shopMen = page.getByRole("link", { name: "Shop men" });
+  await shopMen.scrollIntoViewIfNeeded();
+  await expect(shopMen).toBeInViewport();
+  await expect.poll(() => shopMen.evaluate((link) => {
+    const transform = getComputedStyle(link).transform;
+    return transform === "none" ? 0 : new DOMMatrix(transform).m42;
+  })).toBe(0);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(wrapper).toHaveCSS("position", "static");
+  await expect(rail).toHaveAttribute("data-fan", "true");
+  await expect(rail).toHaveCSS("overflow-x", "clip");
+  await expect(firstImage).toHaveCSS("z-index", "3");
+  expect(await rail.evaluate((element) => element.scrollLeft)).toBe(0);
+});
+
+test("reduced motion hides the intro and renders stable normal-flow sections", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((key) => window.sessionStorage.removeItem(key), INTRO_KEY);
-  await page.goto("/");
+  await page.goto("/#philosophy");
 
-  await expect(page.locator("[data-home-intro]")).toHaveCount(0);
-  await expect(page.locator("[data-home-timeline]")).toHaveAttribute("data-home-motion", "flow");
-  await expect(page.locator("[data-home-stage]")).toHaveCSS("position", "static");
-
-  for (const frame of await page.locator("[data-prototype-frame]").all()) {
-    await expect(frame).toHaveCSS("transform", "none");
-    await expect(frame).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".opening-curtain")).toBeHidden();
+  await expect(page.locator("[data-smooth-wrapper]")).toHaveCSS("position", "static");
+  await expect(page.locator("[data-smooth-content]")).toHaveCSS("transform", "none");
+  await expect(scene(page, "philosophy").getByRole("heading")).toBeInViewport();
+  await expect(scene(page, "philosophy").getByRole("heading")).toHaveCSS("opacity", "1");
+  await expect(page.locator("[data-landing-scene]")).toHaveCount(SCENES.length);
+  for (const section of await page.locator("[data-landing-scene]").all()) {
+    await expect(section).toHaveCSS("animation-name", "none");
   }
 });

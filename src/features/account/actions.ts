@@ -3,9 +3,10 @@
 import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { ensureCustomerId } from "@/server/account/customers";
 import { requireAuthenticatedUser } from "@/server/auth/session";
 import { createDatabase, type Database } from "@/server/db";
-import { addresses, customers } from "@/server/db/schema";
+import { addresses } from "@/server/db/schema";
 import { getCatalogTenantId } from "@/server/env";
 
 import { addressSchema, type ActionResult } from "./schemas";
@@ -13,35 +14,17 @@ import { addressSchema, type ActionResult } from "./schemas";
 const NO_DATABASE = "The address book is unavailable right now. Try again later.";
 
 /**
- * Resolves the tenant customer for the signed-in identity, creating it on first
- * use so an account that pre-dates the customers table can still save addresses.
+ * Resolves the tenant customer for the signed-in identity via the single verified
+ * ownership helper so no write path can ever reassign another account's row.
  */
-async function requireCustomerId(db: Database, tenantId: string): Promise<string> {
+async function requireCustomerId(): Promise<string> {
   const user = await requireAuthenticatedUser();
-
-  const existing = await db
-    .select({ id: customers.id })
-    .from(customers)
-    .where(and(eq(customers.tenantId, tenantId), eq(customers.authUserId, user.id)))
-    .limit(1);
-
-  if (existing[0]) return existing[0].id;
-
-  const inserted = await db
-    .insert(customers)
-    .values({
-      tenantId,
-      authUserId: user.id,
-      email: user.email ?? `${user.id}@unknown.invalid`,
-      fullName: (user.user_metadata?.full_name as string | undefined) ?? null,
-    })
-    .onConflictDoUpdate({
-      target: [customers.tenantId, customers.email],
-      set: { authUserId: user.id, updatedAt: new Date() },
-    })
-    .returning({ id: customers.id });
-
-  return inserted[0].id;
+  const customerId = await ensureCustomerId(user.id, {
+    email: user.email ?? "",
+    fullName: (user.user_metadata?.full_name as string | undefined) ?? null,
+  });
+  if (!customerId) throw new Error("Customer identity could not be resolved.");
+  return customerId;
 }
 
 /** A customer has at most one default address; promoting one demotes the rest. */
@@ -68,7 +51,7 @@ export async function saveAddress(rawInput: unknown): Promise<ActionResult> {
   const tenantId = getCatalogTenantId();
 
   try {
-    const customerId = await requireCustomerId(db, tenantId);
+    const customerId = await requireCustomerId();
 
     const saved = id
       ? await db
@@ -104,7 +87,7 @@ export async function deleteAddress(addressId: string): Promise<ActionResult> {
   const tenantId = getCatalogTenantId();
 
   try {
-    const customerId = await requireCustomerId(db, tenantId);
+    const customerId = await requireCustomerId();
     const deleted = await db
       .delete(addresses)
       .where(
@@ -132,7 +115,7 @@ export async function setDefaultAddress(addressId: string): Promise<ActionResult
   const tenantId = getCatalogTenantId();
 
   try {
-    const customerId = await requireCustomerId(db, tenantId);
+    const customerId = await requireCustomerId();
     const promoted = await db
       .update(addresses)
       .set({ isDefault: true, updatedAt: new Date() })

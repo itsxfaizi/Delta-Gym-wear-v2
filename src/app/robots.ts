@@ -9,9 +9,20 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/account", "/cart", "/checkout", "/api"],
+      disallow: [
+        "/admin",
+        "/account",
+        "/cart",
+        "/checkout",
+        "/orders",
+        "/track-order",
+        "/login",
+        "/signup",
+        "/forgot-password",
+        "/reset-password",
+        "/api",
+      ],
     },
     sitemap: `${base}/sitemap.xml`,
-    host: base,
   };
 }

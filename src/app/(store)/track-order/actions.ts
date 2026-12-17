@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 
 import { TRACKING_NOT_FOUND_MESSAGE } from "@/features/orders/tracking";
-import { consumeRateLimit } from "@/server/rate-limit";
+import { consumeSharedRateLimit } from "@/server/rate-limit";
 import { lookupOrderForTracking, type TrackedOrder } from "@/server/orders/tracking";
 
 export type TrackOrderResult = { found: true; order: TrackedOrder } | { found: false; message: string };
@@ -24,7 +24,7 @@ async function callerKey(): Promise<string> {
 export async function trackOrderAction(rawInput: unknown): Promise<TrackOrderResult> {
   // Order numbers are a per-day sequence, so the phone is the only secret. Without a
   // cap an attacker grinds a known phone against a day's numbers in seconds.
-  const { allowed } = consumeRateLimit(await callerKey(), TRACKING_ATTEMPTS, TRACKING_WINDOW_MS);
+  const { allowed } = await consumeSharedRateLimit(await callerKey(), TRACKING_ATTEMPTS, TRACKING_WINDOW_MS);
   if (!allowed) return { found: false, message: TRACKING_NOT_FOUND_MESSAGE };
 
   const order = await lookupOrderForTracking(rawInput);

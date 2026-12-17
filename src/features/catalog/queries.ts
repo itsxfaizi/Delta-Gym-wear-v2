@@ -1,8 +1,10 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { cache } from "react";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { fuzzyMatches } from "@/features/catalog/fuzzy";
+import { matchesCatalogCategory } from "./categories";
 
 import { isVariantPurchasable } from "./stock";
 import { DEVELOPMENT_SEED_PRODUCTS, validateDevelopmentSeedAssets } from "./seed";
@@ -106,6 +108,7 @@ export function filterPublishedProducts(
 ): readonly CatalogProduct[] {
   return products
     .filter((product) => matchesCatalogQuery(product, filters.q)
+      && matchesCatalogCategory(product, filters.category)
       && matchesSelectedVariant(product, filters)
       && matchesCatalogPrice(product, filters.maxPrice)
       && (!filters.inStockOnly || product.variants.some(isVariantPurchasable)))
@@ -155,14 +158,88 @@ export function catalogFacets(products: readonly CatalogProduct[]): CatalogFacet
   };
 }
 
-export async function listPublishedProducts(): Promise<readonly CatalogProduct[]> {
+/**
+ * Batches published products + variants + active media into 3 SQL queries total
+ * (down from 3N+1) and deduplicates repeated reads within a single RSC render via cache().
+ */
+const loadPublishedProductsCached = cache(async (): Promise<readonly CatalogProduct[]> => {
   return readCatalog(async () => {
     const db = createDatabase();
     const tenantId = getCatalogTenantId();
-    const rows = await db.select().from(products).where(and(eq(products.tenantId, tenantId), eq(products.status, "published")));
-    const items = await Promise.all(rows.map((product) => readPublishedProduct(product.handle, db, tenantId)));
-    return items.filter((item): item is CatalogProduct => item !== null);
+    const rows = await db
+      .select()
+      .from(products)
+      .where(and(eq(products.tenantId, tenantId), eq(products.status, "published")));
+
+    if (rows.length === 0) return [];
+    const productIds = rows.map((row) => row.id);
+
+    const [variants, media] = await Promise.all([
+      db
+        .select()
+        .from(productVariants)
+        .where(and(eq(productVariants.tenantId, tenantId), inArray(productVariants.productId, productIds))),
+      db
+        .select()
+        .from(mediaReferences)
+        .where(
+          and(
+            eq(mediaReferences.tenantId, tenantId),
+            inArray(mediaReferences.productId, productIds),
+            eq(mediaReferences.status, "active"),
+          ),
+        ),
+    ]);
+
+    const variantsByProduct = new Map<string, (typeof variants)[number][]>();
+    for (const variant of variants) {
+      const list = variantsByProduct.get(variant.productId);
+      if (list) list.push(variant);
+      else variantsByProduct.set(variant.productId, [variant]);
+    }
+
+    const mediaByProduct = new Map<string, (typeof media)[number][]>();
+    for (const item of media) {
+      const list = mediaByProduct.get(item.productId);
+      if (list) list.push(item);
+      else mediaByProduct.set(item.productId, [item]);
+    }
+
+    return rows.map((product): CatalogProduct => {
+      const productVariantRows = variantsByProduct.get(product.id) ?? [];
+      const productMediaRows = mediaByProduct.get(product.id) ?? [];
+      return {
+        id: product.id,
+        handle: product.handle,
+        title: product.title,
+        description: product.description,
+        status: "published",
+        priceAmount: productVariantRows[0]?.priceAmount ?? 0,
+        compareAtPriceAmount: productVariantRows[0]?.compareAtPriceAmount ?? null,
+        currency: productVariantRows[0]?.currency ?? "PKR",
+        rating: null,
+        reviewCount: 0,
+        source: "database",
+        images: productMediaRows.map((item) => ({ src: item.objectKey, alt: item.altText ?? product.title })),
+        variants: productVariantRows.map((item) => ({
+          id: item.id,
+          sku: item.sku,
+          color: item.color,
+          size: item.size,
+          priceAmount: item.priceAmount,
+          compareAtPriceAmount: item.compareAtPriceAmount,
+          currency: item.currency,
+          isAvailable: item.isAvailable,
+          stockQuantity: item.stockQuantity,
+          stockPolicy: item.stockPolicy,
+        })),
+      };
+    });
   }, seedOrThrow);
+});
+
+export async function listPublishedProducts(): Promise<readonly CatalogProduct[]> {
+  return loadPublishedProductsCached();
 }
 
 /** Reads the public catalog with normalized URL filters applied to published products only. */
@@ -191,6 +268,13 @@ export async function getPublishedCollection(
   };
 }
 
+const loadPublishedProductByHandleCached = cache(async (normalizedHandle: string): Promise<CatalogProduct | null> => {
+  return readCatalog(
+    () => readPublishedProduct(normalizedHandle),
+    () => seedOrThrow().find((product) => product.handle === normalizedHandle) ?? null,
+  );
+});
+
 export async function getPublishedProduct(
   handle: string,
   database?: ReturnType<typeof createDatabase>,
@@ -198,6 +282,10 @@ export async function getPublishedProduct(
 ): Promise<CatalogProduct | null> {
   const normalizedHandle = handle.trim().toLowerCase();
   if (!normalizedHandle || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedHandle)) return null;
+
+  if (!database && !scopedTenantId) {
+    return loadPublishedProductByHandleCached(normalizedHandle);
+  }
 
   return readCatalog(
     () => readPublishedProduct(normalizedHandle, database, scopedTenantId),

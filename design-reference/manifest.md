@@ -135,6 +135,8 @@ Node IDs match across all three (`64:5965`, `66:6339`, `72:6719`, `142:4326` res
 
 All nine are PNG · 900 × 588 · desktop composition (read against the 1440-wide `full-*` frames below; the implied ×1.6 scale is an inference, not a stated export setting). Intended route: `/` (home). Motion spec: `docs/opening-motion-spec.md`.
 
+Reconnected Figma design context (2026-12-17) confirmed Oswald Semibold display text and Outfit body text. The 362 × 128 outlined footer wordmark from node `142:5265` is exported at `public/design-reference/assets/delta-footer-wordmark.svg`. The separate 60.2813 × 64 footer bolt from node `142:5269` is at `public/design-reference/assets/delta-footer-bolt.svg`.
+
 | # | Node ID | Local path (`design-reference/exports/mcp-2026-09-15/`) | Composition | Intended component |
 | --- | --- | --- | --- | --- |
 | 01 | `66:6339` | `open-01-logo-66-6339.png` | Near-black field, centred DELTA wordmark with amber bolt | Opening curtain (logo hold) |

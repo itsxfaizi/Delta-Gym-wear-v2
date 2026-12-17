@@ -56,6 +56,7 @@ const NAVIGATION = [
 ] as const;
 
 const SIGNED_OUT: AccountState = { signedIn: false, email: null };
+const EMPTY_CATALOG: readonly CatalogProduct[] = [];
 
 /** Account links shown inside the mobile menu panel; the header dropdown covers every breakpoint. */
 const MENU_ACCOUNT_LINKS = {
@@ -74,11 +75,11 @@ const MENU_ACCOUNT_LINKS = {
 
 export function StorefrontShell({
   children,
-  catalog,
+  catalog = EMPTY_CATALOG,
   account = SIGNED_OUT,
 }: {
   children: React.ReactNode;
-  catalog: readonly CatalogProduct[];
+  catalog?: readonly CatalogProduct[];
   account?: AccountState;
 }) {
   const pathname = usePathname();
@@ -86,8 +87,11 @@ export function StorefrontShell({
   const [lines, setLines] = useState<CartLine[]>([]);
   const [hasRestoredCart, setHasRestoredCart] = useState(false);
   const hasMergedServerCartRef = useRef(false);
+  const hasUserMutatedRef = useRef(false);
+  const previousPathnameRef = useRef(pathname);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -97,19 +101,46 @@ export function StorefrontShell({
   const footerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(cartStorageKey());
-      const restoredLines = restoreCartLines(stored ? JSON.parse(stored) : [], catalog);
-      queueMicrotask(() => {
-        setLines(restoredLines);
-        setHasRestoredCart(true);
-      });
-    } catch {
-      queueMicrotask(() => {
-        setAnnouncement("Your saved cart could not be restored.");
-        setHasRestoredCart(true);
-      });
-    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const stored = window.localStorage.getItem(cartStorageKey());
+        const parsed: unknown = stored ? JSON.parse(stored) : [];
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          if (!cancelled) {
+            setLines([]);
+            setHasRestoredCart(true);
+          }
+          return;
+        }
+        if (catalog.length > 0) {
+          const restoredLines = restoreCartLines(parsed, catalog);
+          if (!cancelled) {
+            setLines(restoredLines);
+            setHasRestoredCart(true);
+          }
+          return;
+        }
+        const response = await fetch("/api/cart/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lines: parsed }),
+        });
+        const body = response.ok ? ((await response.json()) as { lines?: CartLine[] }) : { lines: [] };
+        if (!cancelled) {
+          setLines(Array.isArray(body.lines) ? body.lines : []);
+          setHasRestoredCart(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setAnnouncement("Your saved cart could not be restored.");
+          setHasRestoredCart(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [catalog]);
 
   useEffect(() => {
@@ -136,8 +167,12 @@ export function StorefrontShell({
           body: JSON.stringify({ lines: serializeCartLines(lines) }),
         });
         if (!response.ok) return;
-        const body = (await response.json()) as { lines?: unknown };
-        setLines(restoreCartLines(body.lines ?? [], catalog));
+        const body = (await response.json()) as { lines?: unknown; resolved?: CartLine[] };
+        if (Array.isArray(body.resolved)) {
+          setLines(body.resolved);
+        } else if (catalog.length > 0) {
+          setLines(restoreCartLines(body.lines ?? [], catalog));
+        }
       } catch {
         // Offline or no database: the local cart already restored above stays authoritative.
       }
@@ -146,16 +181,36 @@ export function StorefrontShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasRestoredCart, account.signedIn, catalog]);
 
-  // Best-effort mirror of the cart to the server so it survives across devices/sessions.
-  // Never blocks or throws into the UI: the local cart above is always the source of truth.
+  // Best-effort mirror of the cart to the server ONLY after a user cart mutation,
+  // avoiding redundant PUT /api/cart traffic on passive landing/catalog views.
   useEffect(() => {
-    if (!hasRestoredCart) return;
+    if (!hasRestoredCart || !hasUserMutatedRef.current) return;
     fetch("/api/cart", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lines: serializeCartLines(lines) }),
     }).catch(() => {});
   }, [hasRestoredCart, lines]);
+
+  useEffect(() => {
+    const syncScroll = () => setIsScrolled(window.scrollY > 24);
+    syncScroll();
+    window.addEventListener("scroll", syncScroll, { passive: true });
+    return () => window.removeEventListener("scroll", syncScroll);
+  }, [pathname]);
+
+  // Close overlays automatically whenever the route changes so the drawer never
+  // stays open with #main-content stuck inert over the destination page.
+  useEffect(() => {
+    if (previousPathnameRef.current !== pathname) {
+      previousPathnameRef.current = pathname;
+      returnFocusRef.current = null;
+      queueMicrotask(() => {
+        setIsCartOpen(false);
+        setIsMenuOpen(false);
+      });
+    }
+  }, [pathname]);
 
   useEffect(() => {
     if (!isCartOpen) return;
@@ -212,6 +267,7 @@ export function StorefrontShell({
 
   const add = (product: CatalogProduct, variant: CatalogVariant) => {
     if (!isVariantPurchasable(variant)) return false;
+    hasUserMutatedRef.current = true;
     const key = `${product.handle}:${variant.id}`;
     setLines((current) => {
       const existing = current.find((line) => line.key === key);
@@ -225,6 +281,7 @@ export function StorefrontShell({
   };
 
   const update = (key: string, quantity: number) => {
+    hasUserMutatedRef.current = true;
     setLines((current) => quantity < 1
       ? current.filter((line) => line.key !== key)
       : current.map((line) => line.key === key ? { ...line, quantity: maxPurchasableQuantity(line.variant, Math.min(99, quantity)) } : line));
@@ -239,13 +296,13 @@ export function StorefrontShell({
     <AccountContext.Provider value={account}>
     <CartContext.Provider value={context}>
       <RouteCurtain />
-      <header ref={headerRef} className={`site-header ${isHome ? "site-header--home" : ""}`}>
+      <header ref={headerRef} className={`site-header ${isHome ? "site-header--home" : ""}${isHome && isScrolled ? " is-scrolled" : ""}`}>
         <button ref={menuTriggerRef} className="menu-trigger" type="button" aria-expanded={isMenuOpen} aria-controls="primary-navigation" onClick={() => setIsMenuOpen((open) => !open)}>
           {isMenuOpen ? "Close" : "Menu"}
         </button>
         <nav id="primary-navigation" className={isMenuOpen ? "is-open" : ""} aria-label="Primary navigation">
           {NAVIGATION.map((item) => (
-            <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setIsMenuOpen(false)}>{item.label}</Link>
+            <Link key={item.href} href={isHome && item.href.startsWith("/#") ? item.href.slice(1) : item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setIsMenuOpen(false)}>{item.label}</Link>
           ))}
           {/* Only mounted while the mobile panel is open, so the desktop bar keeps its three links. */}
           {isMenuOpen
@@ -255,17 +312,34 @@ export function StorefrontShell({
             : null}
         </nav>
         <Link className="brand" href="/" aria-label="Delta Gym Wear home">
-          <Image src={isHome ? "/design-reference/assets/delta-logo.svg" : "/design-reference/assets/delta-logo-dark.svg"} width={147} height={37} alt="Delta Gym Wear" priority unoptimized />
+          <Image src={isHome ? "/design-reference/assets/delta-logo.svg" : "/design-reference/assets/delta-logo-dark.svg"} width={88} height={22} style={{ height: "auto" }} alt="Delta Gym Wear" priority unoptimized />
         </Link>
         <div className="header-actions">
-          <Link className="icon-button" href="/shop#catalog-search" aria-label="Search products"><StorefrontIcon name="search" /></Link>
+          <Link
+            className="icon-button"
+            href="/shop#catalog-search"
+            aria-label="Search products"
+            onClick={(event) => {
+              if (pathname === "/shop") {
+                const input = document.getElementById("product-search");
+                if (input) {
+                  event.preventDefault();
+                  input.scrollIntoView({ block: "center" });
+                  input.focus();
+                }
+              }
+            }}
+          >
+            <StorefrontIcon name="search" />
+          </Link>
           <AccountMenu account={account} />
           <button className="icon-button cart-trigger" type="button" aria-label={`Open cart, ${count} ${count === 1 ? "item" : "items"}`} onClick={() => setIsCartOpen(true)}>
-            <StorefrontIcon name={count ? "bag-filled" : "bag"} />
+            <StorefrontIcon name="bag" />
             <span className="cart-count" aria-hidden="true">{count}</span>
           </button>
         </div>
       </header>
+      {isMenuOpen ? <div className="menu-backdrop" onClick={() => setIsMenuOpen(false)} aria-hidden="true" /> : null}
 
       <div ref={mainRef} id="main-content">{children}</div>
 
@@ -277,14 +351,14 @@ export function StorefrontShell({
           <div className="drawer-backdrop" onClick={() => setIsCartOpen(false)} aria-hidden="true" />
           <aside className="cart-drawer" data-cart-dialog role="dialog" aria-modal="true" aria-labelledby="cart-title">
             <div className="drawer-header">
-              <h2 id="cart-title">YOUR CART <span>({count})</span></h2>
+              <h2 id="cart-title">Your cart <span>({count})</span></h2>
               <button ref={closeRef} className="icon-button" type="button" aria-label="Close cart" onClick={() => setIsCartOpen(false)}><StorefrontIcon name="cross" /></button>
             </div>
             {lines.length === 0 ? (
               <div className="empty-state drawer-empty"><p>Your cart is empty.</p><Link href="/shop" onClick={() => setIsCartOpen(false)}>Continue shopping</Link></div>
             ) : (
               <>
-                <div className="drawer-scroll"><CartLines lines={lines} update={update} /></div>
+                <div className="drawer-scroll"><CartLines lines={lines} update={update} onNavigate={() => setIsCartOpen(false)} /></div>
                 <div className="drawer-footer">
                   <div className="drawer-total"><span>SUBTOTAL</span><strong>{formatMoney(subtotal, lines[0]?.variant.currency ?? "PKR")}</strong></div>
                   <Link className="primary-cta drawer-cart-link" href="/checkout" onClick={() => setIsCartOpen(false)}>Checkout</Link>
@@ -300,25 +374,37 @@ export function StorefrontShell({
   );
 }
 
-export function CartLines({ lines, update }: Pick<CartContextValue, "lines" | "update">) {
+export function CartLines({
+  lines,
+  update,
+  onNavigate,
+}: Pick<CartContextValue, "lines" | "update"> & { onNavigate?: () => void }) {
   return (
     <ul className="cart-lines">
-      {lines.map((line) => (
-        <li key={line.key}>
-          <Image src={line.product.images[0]?.src ?? ""} width={100} height={113} alt={line.product.images[0]?.alt || line.product.title} />
-          <div className="cart-line-content">
-            <h3><Link href={`/products/${line.product.handle}`}>{line.product.title}</Link></h3>
-            <p>{line.variant.color ?? ""} / {line.variant.size ?? ""}</p>
-            <p>{formatMoney(line.variant.priceAmount, line.variant.currency)}</p>
-            <div className="quantity">
-              <button type="button" aria-label={`Decrease quantity of ${line.product.title}`} disabled={line.quantity <= 1} onClick={() => update(line.key, line.quantity - 1)}><StorefrontIcon name="minus" /></button>
-              <span aria-label={`Quantity ${line.quantity}`}>{line.quantity}</span>
-              <button type="button" aria-label={`Increase quantity of ${line.product.title}`} disabled={line.quantity >= 99} onClick={() => update(line.key, line.quantity + 1)}><StorefrontIcon name="add" /></button>
+      {lines.map((line) => {
+        const imageSrc = line.product.images[0]?.src;
+        const maxQty = Math.max(1, maxPurchasableQuantity(line.variant, 99));
+        return (
+          <li key={line.key}>
+            {imageSrc ? (
+              <Image src={imageSrc} width={100} height={113} alt={line.product.images[0]?.alt || line.product.title} />
+            ) : (
+              <span className="cart-line-placeholder" aria-hidden="true" />
+            )}
+            <div className="cart-line-content">
+              <h3><Link href={`/products/${line.product.handle}`} onClick={onNavigate}>{line.product.title}</Link></h3>
+              <p>{line.variant.color ?? ""} / {line.variant.size ?? ""}</p>
+              <p>{formatMoney(line.variant.priceAmount, line.variant.currency)}</p>
+              <div className="quantity">
+                <button type="button" aria-label={`Decrease quantity of ${line.product.title}`} disabled={line.quantity <= 1} onClick={() => update(line.key, line.quantity - 1)}><StorefrontIcon name="minus" /></button>
+                <span aria-label={`Quantity ${line.quantity}`}>{line.quantity}</span>
+                <button type="button" aria-label={`Increase quantity of ${line.product.title}`} disabled={line.quantity >= maxQty} onClick={() => update(line.key, line.quantity + 1)}><StorefrontIcon name="add" /></button>
+              </div>
+              <button className="text-button" type="button" onClick={() => update(line.key, 0)}>Remove</button>
             </div>
-            <button className="text-button" type="button" onClick={() => update(line.key, 0)}>Remove</button>
-          </div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }

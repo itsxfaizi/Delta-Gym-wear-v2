@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { OutOfStockError, assertSufficientStock, type StockVariant } from "@/features/orders/inventory";
@@ -60,8 +62,42 @@ export class OrderNotFoundError extends Error {
   }
 }
 
+export class CheckoutKeyConflictError extends Error {
+  public readonly code = "CHECKOUT_KEY_CONFLICT" as const;
+
+  constructor() {
+    super("This checkout session already submitted a different order. Review your cart and try again.");
+    this.name = "CheckoutKeyConflictError";
+  }
+}
+
 function variantLabel(size: string | null, color: string | null): string | null {
   return [color, size].filter(Boolean).join(" / ") || null;
+}
+
+/** Deterministic payload fingerprint so a replayed checkoutKey with altered details is rejected. */
+function hashCheckoutRequest(parsed: ReturnType<typeof checkoutInputSchema.parse>): string {
+  const lineTotals = new Map<string, number>();
+  for (const line of parsed.lines) {
+    lineTotals.set(line.productVariantId, (lineTotals.get(line.productVariantId) ?? 0) + line.quantity);
+  }
+  const canonical = {
+    contactEmail: parsed.contactEmail.trim().toLowerCase(),
+    contactPhone: parsed.contactPhone.trim(),
+    notes: parsed.notes ?? null,
+    shippingAddress: {
+      fullName: parsed.shippingAddress.fullName.trim(),
+      phone: parsed.shippingAddress.phone.trim(),
+      line1: parsed.shippingAddress.line1.trim(),
+      line2: parsed.shippingAddress.line2 ?? null,
+      city: parsed.shippingAddress.city.trim(),
+      province: parsed.shippingAddress.province.trim(),
+      postalCode: parsed.shippingAddress.postalCode ?? null,
+      country: parsed.shippingAddress.country.trim().toUpperCase(),
+    },
+    lines: [...lineTotals.entries()].sort(([a], [b]) => a.localeCompare(b)),
+  };
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
 /**
@@ -71,14 +107,39 @@ function variantLabel(size: string | null, color: string | null): string | null 
  */
 export async function placeCodOrder(
   input: unknown,
-  options: { customerId?: string | null; placedAt?: Date } = {},
+  options: { customerId?: string | null; placedAt?: Date; checkoutKey?: string } = {},
 ): Promise<Order> {
   const parsed = checkoutInputSchema.parse(input);
   const { db, tenantId } = requireOrdersDatabase();
   const placedAt = options.placedAt ?? new Date();
+  const checkoutKeyHash = options.checkoutKey
+    ? createHash("sha256").update(options.checkoutKey).digest("hex")
+    : null;
+  const checkoutRequestHash = checkoutKeyHash ? hashCheckoutRequest(parsed) : null;
+  const customerId = options.customerId ?? null;
   const variantIds = [...new Set(parsed.lines.map((line) => line.productVariantId))];
 
-  const orderId = await db.transaction(async (tx) => {
+  const { orderId, created } = await db.transaction(async (tx) => {
+    if (checkoutKeyHash) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${tenantId + checkoutKeyHash}, 0))`);
+      const [priorOrder] = await tx
+        .select({
+          id: orders.id,
+          customerId: orders.customerId,
+          checkoutRequestHash: orders.checkoutRequestHash,
+        })
+        .from(orders)
+        .where(and(eq(orders.tenantId, tenantId), eq(orders.checkoutKeyHash, checkoutKeyHash)));
+      if (priorOrder) {
+        if (
+          priorOrder.customerId !== customerId ||
+          (priorOrder.checkoutRequestHash && priorOrder.checkoutRequestHash !== checkoutRequestHash)
+        ) {
+          throw new CheckoutKeyConflictError();
+        }
+        return { orderId: priorOrder.id, created: false };
+      }
+    }
     const rows = await tx
       .select({
         id: productVariants.id,
@@ -132,19 +193,20 @@ export async function placeCodOrder(
 
     const totals = calculateOrderTotals(lines);
 
-    // ponytail: per-day count is the sequence source. The unique order_number
-    // constraint is the real guard; swap in a Postgres sequence if it ever collides.
-    const [counted] = await tx
-      .select({ total: sql<number>`count(*)::int` })
-      .from(orders)
-      .where(and(eq(orders.tenantId, tenantId), sql`(${orders.placedAt} AT TIME ZONE 'UTC')::date = (${placedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC')::date`));
+    // Atomic per-tenant UTC-day sequence so concurrent checkouts never collide.
+    const seqResult = await tx.execute<{ seq: number }>(
+      sql`select public.next_order_sequence(${tenantId}::uuid, (${placedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC')::date) as seq`,
+    );
+    const seq = Number(seqResult[0]?.seq ?? 1);
 
     const [order] = await tx
       .insert(orders)
       .values({
         tenantId,
-        orderNumber: buildOrderNumber(placedAt, (counted?.total ?? 0) + 1),
-        customerId: options.customerId ?? null,
+        orderNumber: buildOrderNumber(placedAt, seq),
+        customerId,
+        checkoutKeyHash,
+        checkoutRequestHash,
         contactEmail: parsed.contactEmail,
         contactPhone: parsed.contactPhone,
         shippingAddress: parsed.shippingAddress,
@@ -200,21 +262,29 @@ export async function placeCodOrder(
       }
     }
 
-    return order.id;
+    return { orderId: order.id, created: true };
   });
 
   const placed = await getOrderById(orderId);
   if (!placed) throw new OrderNotFoundError(orderId);
 
-  await sendOrderConfirmationEmail(placed);
-  await clearServerCartAfterOrder();
+  if (created) {
+    await sendOrderConfirmationEmail(placed);
+    await clearServerCartAfterOrder();
+  }
 
   return placed;
 }
 
 const STATUS_WRITER_ROLES = ["owner", "publisher"] as const;
 
-/** Moves an order along the fulfilment flow and records the change as an audit event. */
+/**
+ * Moves an order along the fulfilment flow and records the change as an audit event.
+ * Pre-dispatch cancellation (`cancelled`) restores sellable variant inventory
+ * exactly once (guarded by `inventory_restocked_at IS NULL` under row lock).
+ * Post-dispatch outcomes (`refused` / `returned_to_sender`) stay on `shipped` in
+ * `orders` and are NOT auto-restocked until an operator verifies physical return.
+ */
 export async function updateOrderStatus(
   orderId: string,
   nextStatus: OrderStatus,
@@ -226,7 +296,11 @@ export async function updateOrderStatus(
 
   await db.transaction(async (tx) => {
     const [current] = await tx
-      .select({ id: orders.id, status: orders.status })
+      .select({
+        id: orders.id,
+        status: orders.status,
+        inventoryRestockedAt: orders.inventoryRestockedAt,
+      })
       .from(orders)
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, transition.orderId)))
       .limit(1)
@@ -235,10 +309,57 @@ export async function updateOrderStatus(
     if (!current) throw new OrderNotFoundError(transition.orderId);
     assertTransition(current.status, transition.nextStatus);
 
+    const now = new Date();
+    const shouldRestock = transition.nextStatus === "cancelled" && current.inventoryRestockedAt === null;
+
     await tx
       .update(orders)
-      .set({ status: transition.nextStatus, updatedAt: new Date() })
+      .set({
+        status: transition.nextStatus,
+        ...(shouldRestock ? { inventoryRestockedAt: now } : {}),
+        updatedAt: now,
+      })
       .where(and(eq(orders.tenantId, tenantId), eq(orders.id, transition.orderId)));
+
+    if (shouldRestock) {
+      const items = await tx
+        .select({
+          productVariantId: orderItems.productVariantId,
+          sku: orderItems.sku,
+          quantity: orderItems.quantity,
+        })
+        .from(orderItems)
+        .where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, transition.orderId)));
+
+      const restocked: { productVariantId: string; sku: string; quantity: number }[] = [];
+      for (const item of items) {
+        if (!item.productVariantId) continue;
+        const [updatedVariant] = await tx
+          .update(productVariants)
+          .set({
+            stockQuantity: sql`${productVariants.stockQuantity} + ${item.quantity}`,
+            updatedAt: now,
+          })
+          .where(and(eq(productVariants.tenantId, tenantId), eq(productVariants.id, item.productVariantId)))
+          .returning({ id: productVariants.id });
+        if (updatedVariant) {
+          restocked.push({ productVariantId: item.productVariantId, sku: item.sku, quantity: item.quantity });
+        }
+      }
+
+      if (restocked.length > 0) {
+        await tx.insert(auditEvents).values({
+          tenantId,
+          actorUserId: actor.userId,
+          action: "order.inventory_restocked",
+          targetType: "order",
+          targetId: transition.orderId,
+          outcome: "success",
+          before: { status: current.status },
+          after: { reason: "cancelled_before_dispatch", restocked },
+        });
+      }
+    }
 
     await tx.insert(auditEvents).values({
       tenantId,

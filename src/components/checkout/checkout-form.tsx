@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 
@@ -50,6 +50,7 @@ export function CheckoutForm({ prefill }: { prefill: CheckoutPrefill }) {
   const router = useRouter();
   const { lines } = useCart();
   const account = useStorefrontAccount();
+  const checkoutKey = useRef<string>(null);
   const {
     register,
     handleSubmit,
@@ -62,7 +63,9 @@ export function CheckoutForm({ prefill }: { prefill: CheckoutPrefill }) {
   });
 
   // The cart lives in localStorage, so the lines arrive after hydration.
+  // Any change to the cart lines starts a fresh idempotency key.
   useEffect(() => {
+    checkoutKey.current = null;
     setValue(
       "lines",
       lines.map((line) => ({ productVariantId: line.variant.id, quantity: line.quantity })),
@@ -79,14 +82,15 @@ export function CheckoutForm({ prefill }: { prefill: CheckoutPrefill }) {
 
   async function onSubmit(values: CheckoutInput) {
     // A successful action redirects, so anything returned here is a failure.
-    const result = await placeOrderAction(values);
+    checkoutKey.current ??= crypto.randomUUID();
+    const result = await placeOrderAction(values, checkoutKey.current);
     if (result) setError("root", { message: result.message });
   }
 
   const rootError = errors.root?.message ?? (errors.lines ? "Your cart could not be prepared for checkout." : null);
 
   return (
-    <form className="checkout-layout" onSubmit={handleSubmit(onSubmit)} noValidate>
+    <form className="checkout-layout" onSubmit={(event) => handleSubmit(onSubmit)(event)} noValidate>
       <div className="checkout-sections">
         {account.signedIn ? null : <CheckoutSignInPrompt />}
 
@@ -167,8 +171,8 @@ export function CheckoutForm({ prefill }: { prefill: CheckoutPrefill }) {
           </div>
         </section>
 
-        <section className="checkout-section" aria-labelledby="checkout-notes">
-          <h2 id="checkout-notes">Order notes</h2>
+        <section className="checkout-section" aria-labelledby="checkout-notes-heading">
+          <h2 id="checkout-notes-heading">Order notes</h2>
           <CheckoutField
             label="Anything our courier should know (optional)"
             multiline

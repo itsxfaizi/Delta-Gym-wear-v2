@@ -33,7 +33,7 @@ export function OpeningCurtain({ phase = "play", fromHold = false }: { phase?: "
     <div className="opening-curtain" data-opening-curtain data-phase={phase} data-from-hold={fromHold || undefined} aria-hidden="true">
       <div className="opening-curtain-field">
         <div className="opening-curtain-mark-wrap">
-          <Image className="opening-curtain-mark" src="/design-reference/assets/delta-logo.svg" alt="" width={336} height={84} priority unoptimized />
+          <Image className="opening-curtain-mark" src="/design-reference/assets/delta-logo.svg" alt="" width={336} height={84} style={{ height: "auto" }} priority unoptimized />
           {/* viewBox is the bolt's own bounding box, so the SVG box and the glyph are the
               same rectangle and `transform-origin: center` is the centre of the bolt. */}
           <svg className="opening-curtain-bolt" viewBox="224.838 0 36.618 73" focusable="false">

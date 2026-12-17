@@ -34,10 +34,10 @@ export function StorefrontFooter({ compact = false }: { compact?: boolean }) {
         </section>
       ) : null}
 
-      <footer id="contact" className="site-footer relative overflow-hidden">
+      <footer id="contact" tabIndex={-1} className="site-footer relative overflow-hidden">
         <section className="footer-identity relative z-10">
           <Link className="footer-brand" href="/" aria-label="Delta Gym Wear home">
-            <Image src="/design-reference/assets/delta-logo.svg" width={147} height={37} alt="Delta Gym Wear" unoptimized />
+            <Image src="/design-reference/assets/delta-footer-bolt.svg" width={60} height={64} style={{ width: "auto" }} alt="" unoptimized />
           </Link>
           <p>Gymwear for men and women who train with intent. Born in Pakistan, with a focus on fit, movement, and purposeful design.</p>
           <address>
@@ -48,30 +48,31 @@ export function StorefrontFooter({ compact = false }: { compact?: boolean }) {
         </section>
         <nav aria-label="Shop links" className="relative z-10">
           <strong>Shop</strong>
-          <span>Compression T-shirts</span>
-          <span>Performance Leggings</span>
-          <span>Training Tank Tops</span>
-          <span>Functional Trousers</span>
+          <Link href="/shop?category=t-shirts">Compression T-shirts</Link>
+          <span className="footer-unlinked">Performance Leggings</span>
+          <Link href="/shop?category=tops">Training Tank Tops</Link>
+          <Link href="/shop?category=trousers">Functional Trousers</Link>
           <Link href="/shop">All Products</Link>
         </nav>
         <nav aria-label="Brand links" className="relative z-10">
           <strong>Brand</strong>
-          <Link href="/#philosophy">About Delta</Link>
+          <Link href={compact ? "#philosophy" : "/#philosophy"}>About Delta</Link>
         </nav>
         <nav aria-label="Support links" className="relative z-10">
           <strong>Support</strong>
           <Link href="/track-order">Track your order</Link>
-          <span>Sizing Guide</span>
-          <span>Returns</span>
-          <span>FAQs</span>
+          <span className="footer-unlinked">Sizing Guide</span>
+          <span className="footer-unlinked">Returns</span>
+          <span className="footer-unlinked">FAQs</span>
         </nav>
-        {/*
-          Decorative type, not a vector asset; colour token measured off 142:5060.
-          Client request 2026-09-27: it sits on its own full-width row BELOW the
-          description and contact block instead of behind it, and the footer is
-          taller to make room. See .footer-ghost in globals.css.
-        */}
-        <span aria-hidden="true" className="footer-ghost">DELTA</span>
+        <Image
+          className="footer-ghost"
+          src="/design-reference/assets/delta-footer-wordmark.svg"
+          width={362}
+          height={128}
+          alt=""
+          unoptimized
+        />
       </footer>
     </>
   );

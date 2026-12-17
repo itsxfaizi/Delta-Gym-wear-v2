@@ -18,7 +18,9 @@ const outfit = Outfit({ subsets: ["latin"], variable: "--admin-font-ui" });
 const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--admin-font-mono" });
 const fontClass = `${outfit.variable} ${plexMono.variable}`;
 
-export const metadata = { title: "Delta admin" };
+export const dynamic = "force-dynamic";
+
+export const metadata = { title: "Delta admin", robots: { index: false, follow: false } };
 
 /**
  * The whole /admin segment is gated here, on the server. No page below this
@@ -32,7 +34,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   if (access.state === "forbidden") {
     return (
       <div data-route-surface="admin" className={`${fontClass} admin-forbidden`}>
-        <div>
+        <main id="main-content">
           <h1>403 — no access</h1>
           <p className="admin-hint">
             Your account is signed in but has no active membership for this store.
@@ -40,7 +42,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
           <Link className="admin-button" href="/">
             Back to the store
           </Link>
-        </div>
+        </main>
       </div>
     );
   }

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 import { CREATABLE_STATUSES, PRODUCT_EDITOR_ROLES, PRODUCT_PUBLISHER_ROLES, productFormSchema, type ProductFormInput, type ProductStatus } from "@/features/admin/schemas";
 import { ORDER_PRICING } from "@/features/orders/orders";
@@ -141,9 +141,27 @@ async function syncVariants(tx: Tx, tenantId: string, productId: string, parsed:
     );
 }
 
+export class MediaKeyConflictError extends Error {
+  public readonly code = "MEDIA_KEY_CONFLICT" as const;
+
+  constructor(objectKey: string) {
+    super(`The image path "${objectKey}" is already attached to another product.`);
+    this.name = "MediaKeyConflictError";
+  }
+}
+
 /** Media has no dependents, so the form is the whole truth for it. */
 async function syncMedia(tx: Tx, tenantId: string, productId: string, parsed: ProductFormInput) {
   const keys = parsed.media.map((item) => item.objectKey);
+
+  if (keys.length > 0) {
+    const ownedByOther = await tx
+      .select({ objectKey: mediaReferences.objectKey, productId: mediaReferences.productId })
+      .from(mediaReferences)
+      .where(and(eq(mediaReferences.tenantId, tenantId), inArray(mediaReferences.objectKey, keys)));
+    const stolen = ownedByOther.find((row) => row.productId !== productId);
+    if (stolen) throw new MediaKeyConflictError(stolen.objectKey);
+  }
 
   await tx
     .delete(mediaReferences)
@@ -161,7 +179,7 @@ async function syncMedia(tx: Tx, tenantId: string, productId: string, parsed: Pr
       .values({ tenantId, productId, objectKey: item.objectKey, altText: item.altText })
       .onConflictDoUpdate({
         target: [mediaReferences.tenantId, mediaReferences.objectKey],
-        set: { productId, altText: item.altText, updatedAt: new Date() },
+        set: { altText: item.altText, updatedAt: new Date() },
       });
   }
 }
@@ -233,6 +251,9 @@ export async function updateProduct(input: unknown): Promise<string> {
   const parsed = productFormSchema.parse(input);
   if (!parsed.id) throw new ProductNotFoundError("(missing id)");
   const productId = parsed.id;
+  // Require at least editor role up-front, then re-authorize against the persisted
+  // current status inside the locked row read so a catalog_editor cannot edit or
+  // unpublish a live published or archived product.
   const actor = await authorizeForStatus(parsed.status);
   const { db } = adminDatabase();
 
@@ -244,6 +265,10 @@ export async function updateProduct(input: unknown): Promise<string> {
       .limit(1)
       .for("update");
     if (!current) throw new ProductNotFoundError(productId);
+
+    if (PUBLISHED_STATUSES.includes(current.status) || current.status !== parsed.status) {
+      await requireAdminPrincipal(PRODUCT_PUBLISHER_ROLES);
+    }
 
     await tx
       .update(products)

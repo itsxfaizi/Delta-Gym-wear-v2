@@ -1,6 +1,4 @@
-"use client";
-
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import "@/features/landing/landing-tests.css";
 
@@ -14,9 +12,7 @@ import "@/features/landing/landing-tests.css";
  * the column's position there is a pure function of scroll offset, with no timer anywhere.
  * The owner asked for it to run on its own, so this is a 2s-per-statement autoplay. That is a
  * deliberate departure from the prototype, recorded here so nobody later "fixes" it back.
- *
- * Its pause control stays out of the visual composition, but remains keyboard and screen-reader
- * accessible for WCAG 2.2.2. Reduced-motion users receive the static list.
+ * Reduced-motion users receive the static list.
  *
  * All three statements are always in the DOM as a list, in reading order, with no aria-live:
  * an auto-rotating region would announce over whatever the user is reading. Casing is
@@ -35,15 +31,13 @@ const TEST_STATEMENTS = [
 export const TEST_STATEMENT_COUNT = TEST_STATEMENTS.length;
 
 export function LandingTestsStatement({ style }: { style?: CSSProperties }) {
-  const [paused, setPaused] = useState(false);
-
   // The window and the roll MUST stay two elements: `background-clip: text` builds its clip
   // mask from the UNTRANSFORMED glyph positions of its descendants, so putting the gold ramp
   // on the same element whose children move leaves statement 1 painted at the window top
   // forever. The window clips; the roll carries the ramp AND the transform together.
   return (
     <div className="landing-tests-cycle" data-reveal style={style}>
-      <div className="landing-tests-window" data-paused={paused}>
+      <div className="landing-tests-window">
         <ul className="landing-tests-roll">
           {TEST_STATEMENTS.map((statement) => (
             <li key={statement} className="landing-tests-statement">{statement}</li>
@@ -56,14 +50,6 @@ export function LandingTestsStatement({ style }: { style?: CSSProperties }) {
           </li>
         </ul>
       </div>
-      <button
-        type="button"
-        className="motion-accessibility-toggle"
-        onClick={() => setPaused((value) => !value)}
-        aria-pressed={paused}
-      >
-        {paused ? "Play statement animation" : "Pause statement animation"}
-      </button>
     </div>
   );
 }

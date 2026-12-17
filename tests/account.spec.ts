@@ -55,7 +55,7 @@ test("a signed-in shopper finds their order under /account/orders", async ({ pag
   await expect(page.getByText(orderNumber)).toBeVisible({ timeout: 30_000 });
 
   // The receipt opens from the account without re-entering a phone.
-  await page.getByRole("link", { name: orderNumber }).first().click();
+  await page.getByRole("link").filter({ hasText: orderNumber }).click();
   await expect(page.getByRole("heading", { name: orderNumber })).toBeVisible();
 });
 

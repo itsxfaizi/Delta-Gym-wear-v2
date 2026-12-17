@@ -7,6 +7,7 @@ import { formatMoney } from "@/features/catalog/money";
 import { isVariantPurchasable, lowStockLabel, maxPurchasableQuantity } from "@/features/catalog/stock";
 import type { CatalogProduct } from "@/features/catalog/types";
 
+import { FavoriteButton } from "./favorites";
 import { useCart } from "./storefront-shell";
 import { Reveal } from "./motion";
 
@@ -65,22 +66,36 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
     if (!size) return setError("Select a size to continue.");
     if (!variant || !isVariantPurchasable(variant)) return setError("That colour and size combination is currently unavailable.");
 
-    // ponytail: the shared cart `add` has no quantity argument, so a multi-unit
-    // add is add-one-then-set-total. Collapse to a single call if `add` ever
-    // takes a quantity (requested from the shell owner).
     const key = `${product.handle}:${variant.id}`;
     const existingQuantity = lines.find((line) => line.key === key)?.quantity ?? 0;
+    const maxAllowed = maxPurchasableQuantity(variant, MAX_LINE_QUANTITY);
+    const remaining = Math.max(0, maxAllowed - existingQuantity);
+    if (remaining === 0) {
+      return setError("You already have the maximum available quantity in your cart.");
+    }
+
+    const added = Math.min(quantity, remaining);
     if (!add(product, variant)) return setError("We couldn’t add this item. Please try again.");
-    if (quantity > 1) update(key, existingQuantity + quantity);
+    if (added > 1 || existingQuantity + added !== existingQuantity + 1) {
+      update(key, existingQuantity + added);
+    }
 
     setError("");
-    setConfirmation(`Added ${quantity} ${quantity === 1 ? "item" : "items"} to your cart.`);
+    setConfirmation(
+      added < quantity
+        ? `Added ${added} ${added === 1 ? "item" : "items"} to your cart (maximum available reached).`
+        : `Added ${added} ${added === 1 ? "item" : "items"} to your cart.`,
+    );
   };
 
   return (
     <main className="pdp-page">
       <Reveal variant="pdp-gallery" className="pdp-gallery-motion"><div className="pdp-gallery">
-        <Image className="pdp-main-image" style={{ width: "100%", height: "auto" }} src={product.images[selectedImage]?.src ?? product.images[0]?.src ?? ""} width={638} height={720} alt={`${product.images[selectedImage]?.alt ?? product.title}${seedNote}`} priority />
+        {product.images[selectedImage]?.src ?? product.images[0]?.src ? (
+          <Image className="pdp-main-image" style={{ width: "100%", height: "auto" }} src={product.images[selectedImage]?.src ?? product.images[0].src} width={638} height={720} alt={`${product.images[selectedImage]?.alt ?? product.title}${seedNote}`} priority />
+        ) : (
+          <div className="product-image-placeholder pdp-main-image" role="img" aria-label={product.title} />
+        )}
         {product.images.length > 1 ? (
           <div className="thumbnail-row" role="group" aria-label={`${product.title} images`}>
             {product.images.map((image, index) => (
@@ -93,7 +108,7 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
                 className={`thumbnail ${selectedImage === index ? "selected" : ""}`}
                 onClick={() => setSelectedImage(index)}
               >
-                <Image src={image.src} width={76} height={86} alt="" />
+                <Image src={image.src} width={148} height={167} sizes="(min-width: 1025px) 148px, 76px" alt="" />
               </button>
             ))}
           </div>
@@ -101,7 +116,10 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
       </div></Reveal>
       <Reveal variant="pdp-details" className="pdp-details-motion"><section className="pdp-details">
         <p className="section-label">Delta / Product</p>
-        <h1>{product.title}</h1>
+        <div className="pdp-title-row">
+          <h1>{product.title}</h1>
+          <FavoriteButton productId={product.id} title={product.title} variant="pdp" />
+        </div>
         {product.rating !== null && product.reviewCount > 0 ? <div className="rating" aria-label={`${product.rating} out of 5 stars, ${product.reviewCount} reviews`}>★★★★★ <span>({product.reviewCount})</span></div> : null}
         <p className="price">{formatMoney(displayedPrice.priceAmount, displayedPrice.currency)}</p>
         {variant && lowStockLabel(variant) ? <p className="stock-note" role="status">{lowStockLabel(variant)}</p> : null}

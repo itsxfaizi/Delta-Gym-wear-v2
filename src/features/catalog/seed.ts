@@ -21,12 +21,11 @@ export const DEVELOPMENT_SEED_PRODUCTS: readonly CatalogProduct[] = [
     rating: null,
     reviewCount: 0,
     source: "development-seed",
+    category: "trousers",
     images: [
       { src: "/design-reference/assets/product-large-normal.png", alt: "Ease Fit Trouser" },
-      { src: "/design-reference/assets/product-large-hover.png", alt: "Ease Fit Trouser detail" },
     ],
-    catalogImage: { src: "/design-reference/assets/product-card-normal.png", alt: "Ease Fit Trouser catalog card — development seed crop" },
-    catalogHoverImage: { src: "/design-reference/assets/product-card-hover.png", alt: "Ease Fit Trouser catalog card hover — development seed crop" },
+    catalogImage: { src: "/design-reference/assets/product-large-normal.png", alt: "Ease Fit Trouser" },
     variants: [
       { id: "dev-ease-black-s", sku: "DEV-EFT-BLK-S", color: "Black", size: "S", priceAmount: 599900, compareAtPriceAmount: null, currency: "PKR", isAvailable: true, stockQuantity: 12, stockPolicy: "deny" },
       { id: "dev-ease-black-m", sku: "DEV-EFT-BLK-M", color: "Black", size: "M", priceAmount: 599900, compareAtPriceAmount: null, currency: "PKR", isAvailable: true, stockQuantity: 4, stockPolicy: "deny" },

@@ -11,14 +11,16 @@ import { cleanupE2eData, closeDb, deleteE2eUsers } from "./db";
  * markers are touched.
  */
 export default async function globalTeardown(): Promise<void> {
-  const result = await cleanupE2eData();
-  const users = await deleteE2eUsers();
-  console.log(
-    `e2e cleanup: cancelled ${result.ordersCancelled} orders, removed ${result.customers} customers and archived ${result.productsArchived} products, deleted ${users} auth users`,
-  );
-  await closeDb();
-
-  if (result.ordersLeft > 0) {
-    console.log(`e2e cleanup: ${result.ordersLeft} order(s) were past packed and cannot be cancelled; left as they are`);
+  try {
+    const result = await cleanupE2eData();
+    const users = await deleteE2eUsers();
+    console.log(
+      `e2e cleanup: cancelled ${result.ordersCancelled} orders, removed ${result.customers} customers and archived ${result.productsArchived} products, deleted ${users} auth users`,
+    );
+    if (result.ordersLeft > 0) {
+      console.log(`e2e cleanup: ${result.ordersLeft} order(s) were past packed and cannot be cancelled; left as they are`);
+    }
+  } finally {
+    await closeDb();
   }
 }

@@ -1,20 +1,11 @@
 import "server-only";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { createDatabase } from "@/server/db";
 import { customers } from "@/server/db/schema";
 import { getCatalogTenantId } from "@/server/env";
 
-/**
- * Nothing used to write to `customers`. The table stayed empty, so
- * getCustomerByAuthUserId always returned null, every order was stored with
- * customer_id = NULL, and /account/orders and /account/addresses were empty for
- * every signed-in shopper — permanently, with no error anywhere.
- *
- * A customer record is created at the moment it first means something: when a
- * signed-in shopper places an order.
- */
 export type CustomerDetails = {
   email: string;
   fullName?: string | null;
@@ -22,21 +13,9 @@ export type CustomerDetails = {
 };
 
 /**
- * Returns the customer id for a signed-in shopper, creating or claiming the
- * record as needed.
- *
- * Three cases, in order:
- *  1. A record already carries this auth user id — use it.
- *  2. A record carries this email but no auth user id. That is the same person:
- *     the email is confirmed by Supabase before a session exists, so claiming it
- *     attaches their earlier checkouts rather than creating a duplicate the
- *     (tenant, email) unique index would reject anyway.
- *  3. Nothing matches — insert a new record.
- *
- * Existing orders are deliberately NOT back-filled here. A guest order carries
- * no proof of who placed it beyond the address, and silently moving old orders
- * into a new account's history is an ownership decision for the store to make,
- * not a side effect of one checkout.
+ * Resolves a customer using the email from a verified Supabase session.
+ * An unclaimed customer row can be linked once. An existing link never moves
+ * to a different auth identity, and guest orders retain their original ownership.
  */
 export async function ensureCustomerId(authUserId: string, details: CustomerDetails): Promise<string | null> {
   if (!process.env.DATABASE_URL) return null;
@@ -53,18 +32,8 @@ export async function ensureCustomerId(authUserId: string, details: CustomerDeta
     .limit(1);
   if (byAuthUser) return byAuthUser.id;
 
-  const [claimed] = await db
-    .update(customers)
-    .set({ authUserId, updatedAt: new Date() })
-    .where(
-      and(
-        eq(customers.tenantId, tenantId),
-        eq(customers.email, email),
-        isNull(customers.authUserId),
-      ),
-    )
-    .returning({ id: customers.id });
-  if (claimed) return claimed.id;
+  const fullName = details.fullName?.trim() || null;
+  const phone = details.phone?.trim() || null;
 
   const [created] = await db
     .insert(customers)
@@ -72,13 +41,18 @@ export async function ensureCustomerId(authUserId: string, details: CustomerDeta
       tenantId,
       authUserId,
       email,
-      fullName: details.fullName ?? null,
-      phone: details.phone ?? null,
+      fullName,
+      phone,
     })
-    // Two checkouts racing on a first order must not fail the second one.
     .onConflictDoUpdate({
       target: [customers.tenantId, customers.email],
-      set: { authUserId, updatedAt: new Date() },
+      set: {
+        authUserId,
+        fullName: sql`coalesce(${customers.fullName}, ${fullName})`,
+        phone: sql`coalesce(${customers.phone}, ${phone})`,
+        updatedAt: new Date(),
+      },
+      setWhere: or(isNull(customers.authUserId), eq(customers.authUserId, authUserId)),
     })
     .returning({ id: customers.id });
 

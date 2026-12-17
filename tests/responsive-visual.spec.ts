@@ -1,32 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./storefront-fixture";
 
-test("captures responsive storefront evidence", async ({ page }) => {
-  await page.addInitScript(() => window.sessionStorage.setItem("delta-home-intro-seen", "true"));
+test("storefront fits mobile, tablet and desktop widths", async ({ page, stockProduct }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
 
-  const captures = [
-    { width: 320, height: 900, route: "/", name: "home-320" },
-    { width: 768, height: 1024, route: "/", name: "home-768" },
-    { width: 1024, height: 900, route: "/", name: "home-1024" },
-    { width: 1440, height: 1000, route: "/", name: "home-1440" },
-    { width: 1024, height: 900, route: "/shop", name: "shop-1024" },
-    { width: 1440, height: 1000, route: "/shop", name: "shop-1440" },
-    { width: 320, height: 900, route: "/products/airflow-stringer-tank", name: "pdp-320" },
-    { width: 1440, height: 1000, route: "/products/airflow-stringer-tank", name: "pdp-1440" },
+  const routes = [
+    { path: "/", name: "home" },
+    { path: "/shop", name: "shop" },
+    { path: `/products/${stockProduct.handle}`, name: "pdp" },
   ] as const;
 
-  for (const capture of captures) {
-    await page.setViewportSize({ width: capture.width, height: capture.height });
-    await page.goto(capture.route);
-    await expect(page.locator("body")).not.toHaveCSS("overflow-x", "scroll");
-    const capturesPinnedHome = capture.route === "/" && capture.width >= 1024;
-    await page.screenshot({ path: `output/playwright/responsive/${capture.name}.png`, fullPage: !capturesPinnedHome });
+  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width >= 768 ? 1024 : 844 });
+    for (const route of routes) {
+      await page.goto(route.path);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+      await page.screenshot({ path: testInfo.outputPath(`${route.name}-${width}.png`), fullPage: true, caret: "initial" });
+    }
   }
 
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/products/airflow-stringer-tank");
-  await page.getByRole("radio", { name: "L", exact: true }).click();
+  await page.getByRole("radio", { name: stockProduct.inStock, exact: true }).click();
   await page.getByRole("button", { name: "ADD TO CART" }).click();
-  await page.screenshot({ path: "output/playwright/responsive/cart-drawer-1440.png", fullPage: true });
+  await expect(page.getByRole("dialog", { name: /your cart/i })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("cart-drawer-1440.png") });
   await page.getByRole("link", { name: "View cart" }).click();
-  await page.screenshot({ path: "output/playwright/responsive/cart-page-1440.png", fullPage: true });
+  await expect(page.getByRole("heading", { name: "Your cart" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("cart-page-1440.png"), fullPage: true });
 });

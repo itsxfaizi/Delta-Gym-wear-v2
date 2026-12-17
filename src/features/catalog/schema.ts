@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CATALOG_CATEGORIES } from "./categories";
 import { CATALOG_SORTS, PRODUCT_STATUSES, TENANT_ROLES, type CatalogFilters } from "./types";
 
 export const productStatusSchema = z.enum(PRODUCT_STATUSES);
@@ -68,6 +69,8 @@ function normalizeCatalogFilterValues(values: readonly string[]): readonly strin
  */
 export function parseCatalogSearchParams(raw: CatalogSearchParams): CatalogFilters {
   const q = getCatalogSearchParamValues(raw, "q")[0]?.trim().toLowerCase() ?? "";
+  const categoryValue = getCatalogSearchParamValues(raw, "category")[0]?.trim().toLowerCase();
+  const category = CATALOG_CATEGORIES.find(({ value }) => value === categoryValue)?.value;
   const sortValue = getCatalogSearchParamValues(raw, "sort")[0]?.trim().toLowerCase();
   const sort = CATALOG_SORTS.includes(sortValue as (typeof CATALOG_SORTS)[number])
     ? (sortValue as CatalogFilters["sort"])
@@ -75,6 +78,7 @@ export function parseCatalogSearchParams(raw: CatalogSearchParams): CatalogFilte
 
   return {
     q: q.slice(0, MAX_CATALOG_QUERY_LENGTH),
+    ...(category ? { category } : {}),
     sizes: normalizeCatalogFilterValues(getCatalogSearchParamValues(raw, "size")),
     colors: normalizeCatalogFilterValues(getCatalogSearchParamValues(raw, "color")),
     sort,

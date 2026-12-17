@@ -103,7 +103,7 @@ export function AdminShell({
           </DropdownMenu>
         </header>
 
-        <main className="admin-main" id="admin-main">
+        <main className="admin-main" id="main-content">
           {children}
         </main>
       </div>

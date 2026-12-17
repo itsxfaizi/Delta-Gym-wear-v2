@@ -17,11 +17,15 @@ export function CartPageView() {
       </main>
     );
   }
+  const totalCount = lines.reduce((sum, line) => sum + line.quantity, 0);
   return (
     <main className="cart-page">
-      <header className="cart-page-heading"><div><p className="section-label">Review</p><h1>Your cart</h1></div><p>{lines.reduce((sum, line) => sum + line.quantity, 0)} items</p></header>
+      <header className="cart-page-heading"><div><p className="section-label">Review</p><h1>Your cart</h1></div><p>{totalCount} {totalCount === 1 ? "item" : "items"}</p></header>
       <div className="cart-page-layout">
-        <CartLines lines={lines} update={update} />
+        <section aria-labelledby="cart-items-heading">
+          <h2 id="cart-items-heading" className="sr-only">Cart items</h2>
+          <CartLines lines={lines} update={update} />
+        </section>
         <aside className="cart-summary" aria-label="Cart summary">
           <div><span>Subtotal</span><strong>{formatMoney(subtotal, lines[0]?.variant.currency ?? "PKR")}</strong></div>
           <Link className="primary-cta" href="/checkout">Checkout</Link>

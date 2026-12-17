@@ -102,6 +102,26 @@ describe("catalog read contracts", () => {
     ]);
   });
 
+  it("filters category independently of search and variants using garment names", () => {
+    const filters = parseCatalogSearchParams({ category: " TROUSERS ", q: "training", size: "l", sort: "price-desc" });
+    expect(filters.category).toBe("trousers");
+    expect(filterPublishedProducts(products, filters).map(({ handle }) => handle)).toEqual(["core-training-trouser"]);
+    expect(filterPublishedProducts(products, { ...filters, sizes: ["m"] })).toEqual([]);
+    expect(filterPublishedProducts(products, { ...filters, q: "alpha" })).toEqual([]);
+    expect(filterPublishedProducts(products, { ...filters, category: "pants" })).toEqual([]);
+    expect(parseCatalogSearchParams({ category: "unknown" })).not.toHaveProperty("category");
+  });
+
+  it("prefers a structured category and never infers one from display titles", () => {
+    const tagged: CatalogProduct = { ...products[2], category: "pants" };
+    const renamed = { ...products[0], title: "Now called trousers" };
+    const unknown = { ...products[1], title: "Training Trousers" };
+    const catalog = [tagged, renamed, unknown];
+    expect(filterPublishedProducts(catalog, parseCatalogSearchParams({ category: "pants" }))).toEqual([tagged]);
+    expect(filterPublishedProducts(catalog, parseCatalogSearchParams({ category: "trousers" }))).toEqual([]);
+    expect(filterPublishedProducts(catalog, parseCatalogSearchParams({ category: "tops" }))).toEqual([renamed]);
+  });
+
   it("filters query text and applies deterministic sort tie breakers", () => {
     expect(
       filterPublishedProducts(products, parseCatalogSearchParams({ q: "training", sort: "price-desc" })).map(

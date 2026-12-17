@@ -6,7 +6,20 @@ export const dynamic = "force-dynamic";
 import { catalogFacets, filterPublishedProducts, listPublishedProducts } from "@/features/catalog/queries";
 import { parseCatalogSearchParams } from "@/features/catalog/schema";
 
-export const metadata: Metadata = { title: "Shop", description: "Browse the Delta Gym Wear catalog." };
+export const metadata: Metadata = {
+  title: "Shop",
+  description: "Browse the Delta Gym Wear catalog.",
+  alternates: { canonical: "/shop" },
+  openGraph: {
+    title: "Shop | Delta Gym Wear",
+    description: "Browse the Delta Gym Wear catalog.",
+  },
+  twitter: {
+    card: "summary",
+    title: "Shop | Delta Gym Wear",
+    description: "Browse the Delta Gym Wear catalog.",
+  },
+};
 
 export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const filters = parseCatalogSearchParams(await searchParams);

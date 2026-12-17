@@ -44,6 +44,14 @@ describe("productJsonLd", () => {
     expect(productJsonLd(soldOut).offers).toMatchObject({ availability: "https://schema.org/OutOfStock" });
   });
 
+  it("marks a product out of stock when tracked stock is zero with deny policy", () => {
+    const zeroStock = {
+      ...product,
+      variants: product.variants.map((v) => ({ ...v, isAvailable: true, stockQuantity: 0, stockPolicy: "deny" as const })),
+    };
+    expect(productJsonLd(zeroStock).offers).toMatchObject({ availability: "https://schema.org/OutOfStock" });
+  });
+
   it("omits optional fields that have no value", () => {
     const bare = { ...product, description: null, images: [], rating: null, reviewCount: 0 };
     const json = productJsonLd(bare);

@@ -36,7 +36,13 @@ async function loadVariants(db: Database, tenantId: string, variantIds: readonly
       products,
       and(eq(products.id, productVariants.productId), eq(products.tenantId, productVariants.tenantId)),
     )
-    .where(and(eq(productVariants.tenantId, tenantId), inArray(productVariants.id, [...variantIds])));
+    .where(
+      and(
+        eq(productVariants.tenantId, tenantId),
+        eq(products.status, "published"),
+        inArray(productVariants.id, [...variantIds]),
+      ),
+    );
 
   return new Map(rows.map((row) => [row.id, row]));
 }

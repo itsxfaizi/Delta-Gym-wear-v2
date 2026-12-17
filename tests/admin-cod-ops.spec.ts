@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { placeOrder } from "./helpers";
+import { e2eContact, placeOrder } from "./helpers";
 
 /**
  * The operator's half of the story, against the live database: sign in as a real
@@ -13,7 +13,7 @@ test.skip(!OWNER_PASSWORD, "E2E_ADMIN_PASSWORD is required to sign in as the own
 
 test("an owner signs in and moves an order through the COD flow", async ({ page }) => {
   // Its own fresh order, so the spec does not depend on what earlier runs left behind.
-  const orderNumber = await placeOrder(page, { email: "e2e.ops@deltagymwear.com", phone: "03005559876" });
+  const orderNumber = await placeOrder(page, e2eContact("admin-ops"));
 
   await page.goto("/login?next=/admin/orders");
   await page.getByLabel("Email").fill(OWNER_EMAIL);

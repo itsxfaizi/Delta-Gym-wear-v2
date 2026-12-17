@@ -68,12 +68,13 @@
 .track-field input:focus-visible,
 .track-submit:focus-visible,
 .track-courier-link:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .track-field input[aria-invalid="true"] {
-  border-color: #b3261e;
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 4%, var(--color-canvas));
 }
 
 .track-hint {
@@ -82,7 +83,7 @@
 }
 
 .track-field-error {
-  color: #b3261e;
+  color: var(--color-danger);
   font-size: 0.8125rem;
 }
 
@@ -278,4 +279,10 @@
   margin-block-start: var(--space-8);
   color: var(--color-ink-soft);
   font-size: 0.875rem;
+}
+
+.track-footnote a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
 }

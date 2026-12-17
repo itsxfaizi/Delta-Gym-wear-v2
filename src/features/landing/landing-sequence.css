@@ -13,15 +13,15 @@
    un-arm it, so with JS off (or IntersectionObserver missing) every section is fully
    opaque and reachable. */
 .landing-page { background: var(--color-surface-invert); color: var(--color-on-invert); overflow-x: clip; }
-.landing-scene [data-reveal] { transition: opacity var(--duration-panel) var(--ease-out), transform var(--duration-panel) var(--ease-out); transition-delay: calc(var(--reveal-index, 0) * 60ms); }
+.landing-scene [data-reveal] { transition: transform var(--duration-panel) var(--ease-out); transition-delay: calc(var(--reveal-index, 0) * 60ms); }
 @media (scripting: enabled) {
-  .landing-scene[data-revealed="false"] [data-reveal] { opacity: 0; transform: var(--reveal-from, translateY(12px)); transition-delay: 0s; }
+  .landing-scene[data-revealed="false"]:not(:target, :focus-within) [data-reveal] { transform: var(--reveal-from, translateY(12px)); transition-delay: 0s; }
 }
 
 /* ---- State 4: black hold (66:6253) ----
    Vertical space on the invert surface, not a pinned pause. Height is not extractable
    from the 588px storyboard crop; proportion derived from full-a / full-d. */
-.landing-scene.landing-engineered { padding-block-start: clamp(6rem, 16vw, 14rem); }
+.landing-scene.landing-engineered { padding-block-start: clamp(4.5rem, 10vw, 8.5rem); }
 
 /* ---- States 5-6: engineered (66:6469 / 72:7103) — one section, two beats ---- */
 .landing-scene.landing-engineered { background: var(--color-surface-invert); }
@@ -43,7 +43,7 @@
 }
 /* min-inline-size: 0 — without it the flex auto-minimum (min-content of a sized replaced
    element) overrides the basis and the rail no longer matches the frame at 1440. */
-.landing-scene .landing-athlete-strip img { flex: 0 0 clamp(9rem, 12.6vw, 11rem); min-inline-size: 0; scroll-snap-align: start; }
+.landing-scene .landing-athlete-strip img { flex: 0 0 clamp(9rem, 12.6vw, 11rem); min-inline-size: 0; scroll-snap-align: start; box-shadow: 0 18px 40px rgb(0 0 0 / 0.36); }
 .landing-scene .landing-athlete-strip img:nth-child(2),
 .landing-scene .landing-athlete-strip img:nth-child(4) { flex-basis: clamp(12rem, 18vw, 16rem); }
 .landing-scene .landing-athlete-strip img:nth-child(3) { flex-basis: clamp(15rem, 25vw, 22rem); }
@@ -62,9 +62,7 @@
 .landing-scene.landing-philosophy {
   position: relative;
   z-index: 2;
-  /* Was -18vh, which permanently buried the SHOP MEN / SHOP WOMEN buttons (they were
-     never visible). Now it only eats half the engineered section's bottom padding. */
-  margin-block-start: calc(-0.5 * clamp(4rem, 8vw, 7rem));
+  margin-block-start: 0;
   background-color: var(--color-surface);
   background-image:
     radial-gradient(65% 65% at 0% 0%, var(--color-surface-warm), transparent 72%),
@@ -100,7 +98,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* States 4-9 paint at their resting state on first paint. */
-  .landing-scene[data-revealed="false"] [data-reveal] { opacity: 1; transform: none; }
+  .landing-scene[data-revealed="false"]:not(:target, :focus-within) [data-reveal] { opacity: 1; transform: none; }
   /* The carousel still works — prev/next simply jump instead of gliding. */
   .landing-scene .landing-athlete-strip { scroll-behavior: auto; }
   /* No pin, no scrub, no smooth scroll: landing-motion.tsx returns before it imports GSAP
@@ -108,8 +106,6 @@
   .landing-scene.landing-philosophy { margin-block-start: 0; }
 }
 
-/* The landing surfaces are the invert token, not --color-ink (a text token). */
-.landing-scene .site-footer { background: var(--color-surface-invert); }
 /* full-d seats the hero copy in the upper-middle band, not flush to the fold. */
 .landing-scene.landing-hero { align-content: center; }
 /* Copy centred in the frame, glass panel seated at the foot of the hero. */

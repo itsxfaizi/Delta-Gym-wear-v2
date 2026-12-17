@@ -312,6 +312,8 @@ export const orders = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "restrict" }),
     orderNumber: text("order_number").notNull(),
+    checkoutKeyHash: text("checkout_key_hash"),
+    checkoutRequestHash: text("checkout_request_hash"),
     customerId: uuid("customer_id"),
     contactEmail: text("contact_email").notNull(),
     contactPhone: text("contact_phone").notNull(),
@@ -324,12 +326,14 @@ export const orders = pgTable(
     totalAmount: integer("total_amount").notNull(),
     currency: text("currency").notNull().default("PKR"),
     notes: text("notes"),
+    inventoryRestockedAt: timestamp("inventory_restocked_at", { withTimezone: true }),
     placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     unique("orders_order_number_unique").on(table.orderNumber),
+    unique("orders_tenant_checkout_key_hash_unique").on(table.tenantId, table.checkoutKeyHash),
     unique("orders_tenant_id_id_unique").on(table.tenantId, table.id),
     index("orders_tenant_status_idx").on(table.tenantId, table.status),
     index("orders_tenant_placed_at_idx").on(table.tenantId, table.placedAt),
@@ -442,6 +446,12 @@ export type NewOrderRow = typeof orders.$inferInsert;
 export type OrderItemRow = typeof orderItems.$inferSelect;
 export type NewOrderItemRow = typeof orderItems.$inferInsert;
 
+export const rateLimits = pgTable("rate_limits", {
+  bucketKey: text("bucket_key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
+
 export const schema = {
   tenants,
   memberships,
@@ -456,4 +466,6 @@ export const schema = {
   cartItems,
   orders,
   orderItems,
+  orderOps,
+  rateLimits,
 };

@@ -10,8 +10,33 @@ import { useReveal } from "./motion";
  * every section is in the DOM and keyboard-reachable from first paint. `data-revealed`
  * only un-arms the decorative entry offsets declared in landing-sequence.css.
  */
-export function HomeScene({ sceneId, children, className = "", ...props }: { sceneId: string; children: ReactNode; className?: string } & HTMLAttributes<HTMLElement>) {
+export function HomeScene({
+  sceneId,
+  as = "section",
+  children,
+  className = "",
+  ...props
+}: {
+  sceneId: string;
+  as?: "section" | "div";
+  children: ReactNode;
+  className?: string;
+} & HTMLAttributes<HTMLElement>) {
   const { ref, revealed } = useReveal<HTMLElement>();
+
+  if (as === "div") {
+    return (
+      <div
+        ref={ref as React.RefObject<HTMLDivElement>}
+        {...(props as HTMLAttributes<HTMLDivElement>)}
+        className={`landing-scene ${className}`}
+        data-landing-scene={sceneId}
+        data-revealed={revealed}
+      >
+        {children}
+      </div>
+    );
+  }
 
   return (
     <section ref={ref} {...props} className={`landing-scene ${className}`} data-landing-scene={sceneId} data-revealed={revealed}>

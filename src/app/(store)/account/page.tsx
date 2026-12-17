@@ -8,7 +8,9 @@ import { getCustomerByAuthUserId } from "@/features/account/queries";
 
 import "../../../styles/account.css";
 
-export const metadata: Metadata = { title: "Your account" };
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Your account", robots: { index: false, follow: false } };
 
 export default async function AccountPage() {
   const user = await requireAccountUser("/account");
@@ -17,7 +19,7 @@ export default async function AccountPage() {
     customer?.fullName ?? (user.user_metadata?.full_name as string | undefined) ?? null;
 
   return (
-    <div className="account-page">
+    <main className="account-page">
       <h1>Your account</h1>
 
       <dl className="account-summary">
@@ -42,6 +44,6 @@ export default async function AccountPage() {
 
       <SignOutButton />
       <Toaster position="top-center" />
-    </div>
+    </main>
   );
 }

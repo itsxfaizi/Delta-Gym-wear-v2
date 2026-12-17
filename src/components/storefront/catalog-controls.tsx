@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "@/features/catalog/money";
 import type { CatalogFacets, CatalogFilters } from "@/features/catalog/types";
 
+import { useFavorites } from "./favorites";
+
 const SEARCH_DEBOUNCE_MS = 300;
 
 export function CatalogControls({
@@ -20,21 +22,40 @@ export function CatalogControls({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [query, setQuery] = useState(filters.q);
+  const { ids: favoriteIds } = useFavorites();
   const bounds = facets.priceBounds;
-  // Slider position is local so dragging stays smooth; the URL is written on release.
-  const [maxPrice, setMaxPrice] = useState(filters.maxPrice ?? bounds?.max ?? 0);
+  const urlQuery = searchParams.get("q") ?? "";
+  const savedOnly = searchParams.get("saved") === "1";
+  const urlPrice = filters.maxPrice ?? bounds?.max ?? 0;
+  const [query, setQuery] = useState(urlQuery);
+  const [maxPrice, setMaxPrice] = useState(urlPrice);
+  const [previousFilters, setPreviousFilters] = useState({ query: urlQuery, price: urlPrice });
+
+  const activeFilterCount =
+    filters.sizes.length +
+    filters.colors.length +
+    (filters.maxPrice ? 1 : 0) +
+    (savedOnly ? 1 : 0);
+
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(() => activeFilterCount > 0);
+
+  // Sync back/forward and cleared filters while keeping the focused controls mounted.
+  if (previousFilters.query !== urlQuery || previousFilters.price !== urlPrice) {
+    setPreviousFilters({ query: urlQuery, price: urlPrice });
+    if (previousFilters.query !== urlQuery) setQuery(urlQuery);
+    if (previousFilters.price !== urlPrice) setMaxPrice(urlPrice);
+  }
 
   const navigate = (mutate: (params: URLSearchParams) => void) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(window.location.search);
     mutate(params);
     const next = params.toString();
-    router.push(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    const href = next ? `${pathname}?${next}` : pathname;
+    if (href !== `${pathname}${window.location.search}`) router.push(href, { scroll: false });
   };
 
   const commitQuery = (value: string) => {
     const trimmed = value.trim();
-    if (trimmed === filters.q) return;
     navigate((params) => {
       if (trimmed) params.set("q", trimmed);
       else params.delete("q");
@@ -56,10 +77,30 @@ export function CatalogControls({
     commitQuery(value);
   };
 
-  // A pending keystroke must not navigate after the shopper has left the page.
-  useEffect(() => () => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-  }, []);
+  // Back/Forward can change the query without unmounting the catalog controls.
+  useEffect(() => {
+    const cancelSearch = () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    };
+    const restoreSearch = () => {
+      cancelSearch();
+      setQuery(new URLSearchParams(window.location.search).get("q") ?? "");
+    };
+    const focusSearchOnHash = () => {
+      if (window.location.hash === "#catalog-search") {
+        document.getElementById("product-search")?.focus();
+      }
+    };
+    focusSearchOnHash();
+    window.addEventListener("popstate", restoreSearch);
+    window.addEventListener("hashchange", focusSearchOnHash);
+    return () => {
+      window.removeEventListener("popstate", restoreSearch);
+      window.removeEventListener("hashchange", focusSearchOnHash);
+      cancelSearch();
+    };
+  }, [pathname]);
 
   const toggleValue = (key: "size" | "color", value: string, checked: boolean) => {
     navigate((params) => {
@@ -68,6 +109,13 @@ export function CatalogControls({
       else current.delete(value.toLowerCase());
       params.delete(key);
       [...current].forEach((item) => params.append(key, item));
+    });
+  };
+
+  const toggleSaved = (checked: boolean) => {
+    navigate((params) => {
+      if (checked) params.set("saved", "1");
+      else params.delete("saved");
     });
   };
 
@@ -80,8 +128,9 @@ export function CatalogControls({
   };
 
   const hasActiveFilters = Boolean(
-    filters.q || filters.sizes.length || filters.colors.length || filters.maxPrice || filters.sort !== "featured",
+    filters.q || filters.category || filters.sizes.length || filters.colors.length || filters.maxPrice || savedOnly || filters.sort !== "featured",
   );
+  const savedCount = favoriteIds?.size ?? 0;
 
   return (
     <div className="catalog-controls">
@@ -97,12 +146,28 @@ export function CatalogControls({
         }}
       >
         <label htmlFor="product-search">Search the catalog</label>
-        <div>
+        <div className="catalog-search-input-wrap">
+          <svg
+            className="catalog-search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="square"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.2" y2="16.2" />
+          </svg>
           {/* No aria-label: it would override the visible label and break WCAG 2.5.3 (Label in Name). */}
           <input
             id="product-search"
             type="search"
             name="q"
+            placeholder="Search products…"
             value={query}
             onChange={(event) => {
               const value = event.currentTarget.value;
@@ -125,7 +190,32 @@ export function CatalogControls({
           ) : null}
         </div>
       </form>
-      <div className="catalog-filter-bar">
+
+      <button
+        type="button"
+        className="mobile-filters-toggle"
+        aria-expanded={mobileFiltersOpen}
+        aria-controls="catalog-filter-panel"
+        onClick={() => setMobileFiltersOpen((open) => !open)}
+      >
+        <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+        <span aria-hidden="true">{mobileFiltersOpen ? "−" : "+"}</span>
+      </button>
+
+      <div id="catalog-filter-panel" className={`catalog-filter-bar${mobileFiltersOpen ? " is-open" : ""}`}>
+        <fieldset>
+          <legend>Collection</legend>
+          <label>
+            <input
+              type="checkbox"
+              name="saved"
+              value="1"
+              checked={savedOnly}
+              onChange={(event) => toggleSaved(event.currentTarget.checked)}
+            />
+            <span>Saved{savedCount > 0 ? ` (${savedCount})` : ""}</span>
+          </label>
+        </fieldset>
         {facets.sizes.length ? (
           <fieldset>
             <legend>Size</legend>

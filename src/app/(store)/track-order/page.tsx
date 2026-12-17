@@ -7,6 +7,8 @@ import { TrackOrderForm } from "./track-order-form";
 
 import "../../../styles/track-order.css";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = { title: "Track your order", robots: { index: false, follow: false } };
 
 /** Public by design: no account needed, the phone number on the order is the secret. */

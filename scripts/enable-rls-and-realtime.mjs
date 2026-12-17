@@ -23,7 +23,8 @@ const sql = postgres(process.env.DB_URL, { ssl: "require", max: 1, connect_timeo
 const V2_TABLES = [
   "tenants", "memberships", "products", "product_variants", "media_references",
   "product_revisions", "audit_events", "customers", "addresses", "carts",
-  "cart_items", "orders", "order_items",
+  "cart_items", "orders", "order_items", "order_ops", "order_number_counters",
+  "rate_limits",
 ];
 
 // Realtime is only useful where the UI reacts to changes.
@@ -34,9 +35,11 @@ for (const table of V2_TABLES) {
 }
 console.log(`RLS enabled on ${V2_TABLES.length} v2 tables (deny-by-default for the anon key)`);
 
-// One helper instead of repeating the membership lookup in every policy.
 await sql.unsafe(`
-  CREATE OR REPLACE FUNCTION public.is_active_tenant_member(target_tenant uuid)
+  CREATE OR REPLACE FUNCTION public.has_active_tenant_role(
+    target_tenant uuid,
+    allowed_roles public.membership_role[]
+  )
   RETURNS boolean
   LANGUAGE sql
   SECURITY DEFINER
@@ -47,21 +50,50 @@ await sql.unsafe(`
       WHERE m.tenant_id = target_tenant
         AND m.auth_user_id = auth.uid()
         AND m.status = 'active'
+        AND m.role = ANY(allowed_roles)
     );
   $$;
 `);
-console.log("helper is_active_tenant_member() created");
 
-// Staff read access, so Realtime can deliver rows to a signed-in admin.
-for (const table of ["orders", "order_items", "customers", "products", "product_variants"]) {
+await sql.unsafe(`
+  CREATE OR REPLACE FUNCTION public.is_active_tenant_member(target_tenant uuid)
+  RETURNS boolean
+  LANGUAGE sql
+  SECURITY DEFINER
+  SET search_path = public
+  AS $$
+    SELECT public.has_active_tenant_role(
+      target_tenant,
+      ARRAY['owner', 'catalog_editor', 'publisher', 'auditor']::public.membership_role[]
+    );
+  $$;
+`);
+console.log("helpers has_active_tenant_role() and is_active_tenant_member() created");
+
+// Catalog read access for all active staff roles; order/customer PII excludes catalog_editor.
+for (const table of ["products", "product_variants"]) {
   await sql.unsafe(`DROP POLICY IF EXISTS ${table}_staff_read ON public.${table}`);
   await sql.unsafe(`
     CREATE POLICY ${table}_staff_read ON public.${table}
     FOR SELECT TO authenticated
-    USING (public.is_active_tenant_member(tenant_id));
+    USING (public.has_active_tenant_role(
+      tenant_id,
+      ARRAY['owner', 'catalog_editor', 'publisher', 'auditor']::public.membership_role[]
+    ));
   `);
 }
-console.log("staff SELECT policies created (authenticated + active membership only)");
+for (const table of ["orders", "order_items", "customers"]) {
+  await sql.unsafe(`DROP POLICY IF EXISTS ${table}_staff_read ON public.${table}`);
+  await sql.unsafe(`
+    CREATE POLICY ${table}_staff_read ON public.${table}
+    FOR SELECT TO authenticated
+    USING (public.has_active_tenant_role(
+      tenant_id,
+      ARRAY['owner', 'publisher', 'auditor']::public.membership_role[]
+    ));
+  `);
+}
+console.log("role-scoped staff SELECT policies created");
 
 // Realtime sends the full old row on UPDATE/DELETE only with replica identity full;
 // without it an UPDATE event carries just the primary key.

@@ -1,3 +1,5 @@
+import type { CatalogCategory } from "./categories";
+
 export const PRODUCT_STATUSES = [
   "draft",
   "published",
@@ -49,6 +51,7 @@ export type CatalogProduct = {
   rating: number | null;
   reviewCount: number;
   source: "database" | "development-seed";
+  category?: CatalogCategory;
   images: CatalogImage[];
   /** Exact Figma Catalog component crops for development-only visual matching. */
   catalogImage?: CatalogImage;
@@ -62,6 +65,7 @@ export type CatalogSort = (typeof CATALOG_SORTS)[number];
 
 export type CatalogFilters = {
   q: string;
+  category?: CatalogCategory;
   sizes: readonly string[];
   colors: readonly string[];
   sort: CatalogSort;

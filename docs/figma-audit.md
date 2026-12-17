@@ -344,3 +344,13 @@ Source: "Document for Delta Adjustment.pdf" and the "Delta Landing Page Copy" do
 - Newsletter uses the existing honest form with a KEEP ME UPDATED label; still no provider, nothing stored.
 - Pins removed (owner review recording, 2026-09-27): the engineered fan and the philosophy hold no longer pin. Pinned sections stopped the page under the user's hand ("feels loose and hard", "feels so fake"). The engineered cards now spread gently (from 30% inward, 0.94 scale, all visible) as the rail scrolls up; philosophy keeps only a whole-stack parallax. Departs from the 2026-09-21 designer walkthrough, which pinned both.
 - Philosophy stack fix: the parallax had been applied to the first card, overwriting its depth tilt, so after a click-to-swap the back card hid exactly behind the front one. The parallax now moves the whole stack.
+
+## About anchor and shared footer polish
+
+- The desktop About and Contact anchors now use the existing smooth-scroll position. This prevents the fixed wrapper from adding a second scroll offset and leaving empty space beneath the footer.
+- The [footer export](../design-reference/exports/mcp-2026-09-15/open-09-footer-142-5060.png) gives the reference for the narrower ghost wordmark. The live Figma connection requires reauthentication and the source display typeface remains unidentified. The existing typeface is condensed to approximate the export, with the later approved dedicated footer row preserved. Intermediate widths use two columns to fit the existing footer content.
+
+## Live Figma verification — 2026-12-17
+
+- The reconnected design context for node `142:5060` identifies **Oswald Semibold** for landing display text and **Outfit** for body text. Its footer wordmark is the original 362 × 128 outlined vector from node `142:5265`. Both faces are self-hosted through Next's font loader. The exported vector replaces the earlier compressed live text and retains the approved dedicated row.
+- Compared desktop catalog `200:758`, product detail `200:666`, and cart drawer `231:3130`. Matched the portrait card ratio, header logo and type, desktop catalog/PDP top spacing, PDP title and purchase row, and drawer overlay and checkout treatment. The newsletter returns to a content-height band above the footer. The live catalog, product facts, and checkout contract remain authoritative for commerce. Desktop storefront frames do not establish mobile styling or a standalone cart or checkout page design.

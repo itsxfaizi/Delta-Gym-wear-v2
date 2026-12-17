@@ -8,7 +8,9 @@ import { getCustomerByAuthUserId, listCustomerAddresses } from "@/features/accou
 
 import "../../../../styles/account.css";
 
-export const metadata: Metadata = { title: "Saved addresses" };
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Saved addresses", robots: { index: false, follow: false } };
 
 export default async function AccountAddressesPage() {
   const user = await requireAccountUser("/account/addresses");
@@ -29,7 +31,7 @@ export default async function AccountAddressesPage() {
   }));
 
   return (
-    <div className="account-page">
+    <main className="account-page">
       <h1>Saved addresses</h1>
       <nav className="account-nav" aria-label="Account">
         <Link href="/account">Account</Link>
@@ -38,6 +40,6 @@ export default async function AccountAddressesPage() {
 
       <AddressBook addresses={addresses} />
       <Toaster position="top-center" />
-    </div>
+    </main>
   );
 }

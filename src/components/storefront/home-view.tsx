@@ -45,7 +45,8 @@ export function HomeView() {
           the smoother, so with no script the page scrolls natively and nothing changes. */}
       <div data-smooth-wrapper>
       <div data-smooth-content>
-      <main className="landing-page" aria-label="Delta landing">
+      <div className="landing-page">
+      <main aria-label="Delta landing">
         {/* State 3 — hero (64:5965). Server-rendered under the curtain, never gated by it.
             CONTENT GATE: the mockup's glass stats bar showed 4.8 Average Rating / 98% Reorder
             Rate / 5 Yr Trusted Track Record. Those are unsourced claims for a pre-launch brand,
@@ -92,7 +93,7 @@ export function HomeView() {
         </HomeScene>
 
         {/* State 7 — philosophy (127:3240). The orbit ring and dots are omitted: no vector export. */}
-        <HomeScene sceneId="philosophy" id="philosophy" className="landing-philosophy" aria-labelledby="philosophy-title">
+        <HomeScene sceneId="philosophy" id="philosophy" tabIndex={-1} className="landing-philosophy" aria-labelledby="philosophy-title">
           <div className="landing-philosophy-media" data-reveal style={reveal(0, "translateY(20px)")}>
             <PhilosophyMedia />
           </div>
@@ -120,32 +121,49 @@ export function HomeView() {
           aria-labelledby="tests-title"
           style={{ "--tests-count": TEST_STATEMENT_COUNT } as CSSProperties}
         >
-          {/* Siblings of the copy block, not children of it: in Figma these sit in the SECTION,
-              outside and around the copy, so they are positioned against the section too. */}
           <span className="landing-tests-arcs" aria-hidden="true" />
-          <span className="landing-tests-motif landing-tests-motif--start" aria-hidden="true" />
-          <span className="landing-tests-motif landing-tests-motif--end" aria-hidden="true" />
           <div className="landing-tests-frame">
-            <h2 id="tests-title" data-reveal style={reveal(0)}>Every detail has a job.</h2>
-            <p data-reveal style={reveal(1)}>Three priorities guide our approach to every piece.</p>
-            <LandingTestsStatement style={reveal(2, "translateY(16px)")} />
+            <header className="landing-tests-header">
+              <p className="landing-tests-eyebrow" data-reveal style={reveal(0)}>Three priorities</p>
+              <h2 id="tests-title" data-reveal style={reveal(1)}>Every detail has a job.</h2>
+              <p className="landing-tests-lead" data-reveal style={reveal(2)}>Three priorities guide our approach to every piece.</p>
+            </header>
+            <LandingTestsStatement style={reveal(3, "translateY(16px)")} />
+            <ol className="landing-tests-pillars" aria-hidden="true">
+              <li>
+                <span className="landing-tests-index">01</span>
+                <strong>Fit</strong>
+                <span>With purpose</span>
+              </li>
+              <li>
+                <span className="landing-tests-index">02</span>
+                <strong>Freedom</strong>
+                <span>To train</span>
+              </li>
+              <li>
+                <span className="landing-tests-index">03</span>
+                <strong>Everyday</strong>
+                <span>Commitment</span>
+              </li>
+            </ol>
           </div>
         </HomeScene>
 
-        {/* State 9 — newsletter + footer (142:5060). The form validates and then reports
-            honestly that signup is not live yet: no provider is connected, nothing is stored. */}
-        <HomeScene sceneId="newsletter-footer" className="landing-newsletter-footer" aria-labelledby="newsletter-title">
-          <section className="landing-newsletter">
-            <p data-reveal style={reveal(0)}>Delta is coming</p>
-            <h2 id="newsletter-title" data-reveal style={reveal(1)}><span>Your next</span> <span>training essentials.</span></h2>
-            <p data-reveal style={reveal(2)}>A new gymwear brand for Pakistan&rsquo;s training community. Follow the first collection, meet the pieces, and be part of what comes next.</p>
+        {/* State 9 — newsletter + footer (142:5060). Placed outside <main> inside a div
+            wrapper so <footer id="contact"> exposes a true top-level contentinfo landmark. */}
+      </main>
+        <HomeScene as="div" sceneId="newsletter-footer" className="landing-newsletter-footer">
+          <section className="landing-newsletter" aria-labelledby="newsletter-title">
+            <p data-reveal style={reveal(0)}>Stay in the loop</p>
+            <h2 id="newsletter-title" data-reveal style={reveal(1)}>No fluff. Just drops.</h2>
+            <p data-reveal style={reveal(2)}>New product launches, training content, and brand updates. That&rsquo;s it. We don&rsquo;t do noise.</p>
             <div className="landing-newsletter-form" data-reveal style={reveal(3)}>
-              <NewsletterForm idPrefix="landing-newsletter" submitLabel="Keep me updated" />
+              <NewsletterForm idPrefix="landing-newsletter" />
             </div>
           </section>
           <StorefrontFooter compact />
         </HomeScene>
-      </main>
+      </div>
       </div>
       </div>
     </>

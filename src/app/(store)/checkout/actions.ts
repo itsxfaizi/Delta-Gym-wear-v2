@@ -1,13 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import { OutOfStockError } from "@/features/orders/inventory";
-import { checkoutInputSchema } from "@/features/orders/schemas";
+import { checkoutInputSchema, type CheckoutInput } from "@/features/orders/schemas";
 import { ensureCustomerId } from "@/server/account/customers";
 import { getAuthenticatedUser } from "@/server/auth/session";
-import { UnknownVariantError, placeCodOrder } from "@/server/orders/mutations";
+import { CheckoutKeyConflictError, UnknownVariantError, placeCodOrder } from "@/server/orders/mutations";
 import { OrdersDatabaseUnavailableError } from "@/server/orders/queries";
 import { rememberPlacedOrder } from "@/server/orders/receipt-access";
 
@@ -18,25 +18,17 @@ export type CheckoutActionResult = { ok: false; message: string };
  * anonymous. The customer record is created here if it does not exist yet —
  * this checkout is the first moment the shopper has one.
  */
-async function resolveCustomerId(rawInput: unknown): Promise<string | null> {
-  try {
-    const user = await getAuthenticatedUser();
-    if (!user) return null;
+async function resolveCustomerId(input: CheckoutInput): Promise<string | null> {
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
 
-    const input = checkoutInputSchema.safeParse(rawInput);
-    if (!input.success) return null;
-
-    return await ensureCustomerId(user.id, {
-      email: input.data.contactEmail || user.email || "",
-      fullName: input.data.shippingAddress.fullName,
-      phone: input.data.contactPhone,
-    });
-  } catch (error) {
-    // Supabase or the database is unavailable here: the order still goes
-    // through as a guest checkout rather than failing over a history link.
-    console.error("checkout: could not resolve the customer record", error);
-    return null;
-  }
+  const customerId = await ensureCustomerId(user.id, {
+    email: user.email ?? "",
+    fullName: input.shippingAddress.fullName,
+    phone: input.contactPhone,
+  });
+  if (!customerId) throw new Error("Could not link checkout to the authenticated customer");
+  return customerId;
 }
 
 function toMessage(error: unknown): string {
@@ -45,6 +37,9 @@ function toMessage(error: unknown): string {
       .map((item) => `${item.sku ?? item.productVariantId} (${item.available} left, you asked for ${item.requested})`)
       .join(", ");
     return `We no longer have enough stock for ${items}. Update the quantity in your cart and try again.`;
+  }
+  if (error instanceof CheckoutKeyConflictError) {
+    return error.message;
   }
   if (error instanceof UnknownVariantError) {
     return "An item in your cart is no longer available. Remove it and try again.";
@@ -63,13 +58,15 @@ function toMessage(error: unknown): string {
  * Re-validates the checkout payload server-side (placeCodOrder parses it with the
  * same zod schema the form uses) and redirects to the order receipt on success.
  */
-export async function placeOrderAction(rawInput: unknown): Promise<CheckoutActionResult | void> {
+export async function placeOrderAction(rawInput: unknown, checkoutKey: unknown): Promise<CheckoutActionResult | void> {
   let orderNumber: string;
 
   try {
-    const order = await placeCodOrder(rawInput, { customerId: await resolveCustomerId(rawInput) });
+    const key = z.uuid().parse(checkoutKey);
+    const input = checkoutInputSchema.parse(rawInput);
+    const order = await placeCodOrder(input, { customerId: await resolveCustomerId(input), checkoutKey: key });
     orderNumber = order.orderNumber;
-    await rememberPlacedOrder(orderNumber);
+    if (!order.customerId) await rememberPlacedOrder(order.id);
   } catch (error) {
     return { ok: false, message: toMessage(error) };
   }

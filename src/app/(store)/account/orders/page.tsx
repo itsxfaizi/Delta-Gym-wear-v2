@@ -10,7 +10,9 @@ import { describeStatus } from "@/features/orders/status";
 
 import "../../../../styles/account.css";
 
-export const metadata: Metadata = { title: "Order history" };
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Order history", robots: { index: false, follow: false } };
 
 
 export default async function AccountOrdersPage() {
@@ -21,7 +23,7 @@ export default async function AccountOrdersPage() {
   const statuses = await Promise.all(orders.map((order) => getCustomerStatus(order.id, order.status)));
 
   return (
-    <div className="account-page">
+    <main className="account-page">
       <h1>Order history</h1>
       <nav className="account-nav" aria-label="Account">
         <Link href="/account">Account</Link>
@@ -37,7 +39,7 @@ export default async function AccountOrdersPage() {
             <li className="order-card" key={order.id}>
               {/* A real anchor: the whole card is keyboard-reachable and openable in a new tab. */}
               <Link className="order-card-link" href={`/orders/${order.orderNumber}`}>
-                <header className="order-card-header">
+                <div className="order-card-header">
                   <p className="order-number">
                     <span className="sr-only">View receipt for order </span>
                     {order.orderNumber}
@@ -49,7 +51,7 @@ export default async function AccountOrdersPage() {
                     <time dateTime={order.placedAt.toISOString()}>{formatDate(order.placedAt)}</time>
                   </p>
                   <p className="order-total">{formatMoney(order.totalAmount, order.currency)}</p>
-                </header>
+                </div>
                 <ul className="order-items">
                   {order.items.map((item) => (
                     <li key={item.id}>
@@ -69,6 +71,6 @@ export default async function AccountOrdersPage() {
           ))}
         </ul>
       )}
-    </div>
+    </main>
   );
 }

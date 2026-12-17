@@ -59,11 +59,15 @@ export async function deleteE2eUsers(): Promise<number> {
   const key = envValue("SUPABASE_SERVICE_ROLE_KEY");
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
   const listed = await fetch(`${url}/auth/v1/admin/users?per_page=200`, { headers });
+  if (!listed.ok) throw new Error(`Could not list test users (HTTP ${listed.status})`);
   const users: { id: string; email?: string }[] = (await listed.json()).users ?? [];
   const ours = users.filter((user) => user.email?.endsWith(`@${E2E_EMAIL_DOMAIN}`));
 
   for (const user of ours) {
-    await fetch(`${url}/auth/v1/admin/users/${user.id}`, { method: "DELETE", headers });
+    const removed = await fetch(`${url}/auth/v1/admin/users/${user.id}`, { method: "DELETE", headers });
+    if (!removed.ok && removed.status !== 404) {
+      throw new Error(`Could not delete a test user (HTTP ${removed.status})`);
+    }
   }
   return ours.length;
 }
@@ -112,11 +116,12 @@ export async function cleanupE2eData(): Promise<{
   customers: number;
   productsArchived: number;
 }> {
-  return withDb(async (sql) => {
+  const tenantId = envValue("DELTA_TENANT_ID");
+  return withDb((db) => db.begin(async (sql) => {
     const cancellable = await sql`
       update orders
          set status = 'cancelled', updated_at = now()
-       where contact_email like ${"%@" + E2E_EMAIL_DOMAIN}
+       where tenant_id = ${tenantId} and contact_email like ${"%@" + E2E_EMAIL_DOMAIN}
          and status in ('pending', 'confirmed', 'packed')
       returning id
     `;
@@ -145,12 +150,26 @@ export async function cleanupE2eData(): Promise<{
     // Anything already shipped or delivered cannot legally move to cancelled.
     const stuck = await sql`
       select id from orders
-       where contact_email like ${"%@" + E2E_EMAIL_DOMAIN}
+       where tenant_id = ${tenantId} and contact_email like ${"%@" + E2E_EMAIL_DOMAIN}
          and status not in ('cancelled')
     `;
 
+    // The composite foreign keys would clear tenant_id as well as customer_id.
+    // Detach only the customer reference before removing test customer records.
+    await sql`
+      update orders o set customer_id = null
+        from customers c
+       where o.tenant_id = ${tenantId} and c.tenant_id = o.tenant_id and o.customer_id = c.id
+         and c.email like ${"%@" + E2E_EMAIL_DOMAIN}
+    `;
+    await sql`
+      delete from carts cart using customers c
+       where cart.tenant_id = ${tenantId} and c.tenant_id = cart.tenant_id and cart.customer_id = c.id
+         and c.email like ${"%@" + E2E_EMAIL_DOMAIN}
+    `;
     const customers = await sql`
-      delete from customers where email like ${"%@" + E2E_EMAIL_DOMAIN} returning id
+      delete from customers where tenant_id = ${tenantId} and email like ${"%@" + E2E_EMAIL_DOMAIN}
+      returning id
     `;
 
     // Products cannot be deleted once saved: product_revisions is immutable in
@@ -159,11 +178,11 @@ export async function cleanupE2eData(): Promise<{
     // the storefront just as effectively.
     await sql`
       update products set status = 'unpublished', updated_at = now()
-       where handle like ${E2E_PRODUCT_HANDLE_PREFIX + "%"} and status = 'published'
+       where tenant_id = ${tenantId} and handle like ${E2E_PRODUCT_HANDLE_PREFIX + "%"} and status = 'published'
     `;
     const archived = await sql`
       update products set status = 'archived', updated_at = now()
-       where handle like ${E2E_PRODUCT_HANDLE_PREFIX + "%"} and status = 'unpublished'
+       where tenant_id = ${tenantId} and handle like ${E2E_PRODUCT_HANDLE_PREFIX + "%"} and status = 'unpublished'
       returning id
     `;
 
@@ -173,5 +192,5 @@ export async function cleanupE2eData(): Promise<{
       customers: customers.length,
       productsArchived: archived.length,
     };
-  });
+  }));
 }

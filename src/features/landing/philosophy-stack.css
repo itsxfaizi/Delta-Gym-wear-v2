@@ -82,7 +82,9 @@
 }
 
 /* Cards behind the front one sit back without disappearing: content is never gated on motion. */
-.philosophy-stack-card[aria-current="false"] { opacity: 0.92; }
+.philosophy-stack-card[aria-current="false"] { opacity: 0.92; box-shadow: 0 16px 36px rgb(16 17 20 / 0.14); }
+.philosophy-stack-card[aria-current="false"]:hover { opacity: 1; transform: translateX(calc(var(--stack-depth) * 14%)) rotate(calc(var(--stack-depth) * 8.5deg)) scale(1.015); }
+.philosophy-stack-card[aria-current="true"] { box-shadow: 0 24px 48px rgb(16 17 20 / 0.18); }
 
 .philosophy-stack-card img {
   display: block;

@@ -10,7 +10,7 @@ export function CatalogSortControl({ value }: { value: CatalogSort }) {
   const searchParams = useSearchParams();
 
   return (
-    <label className="sort-control">Sort
+    <label className="sort-control"><span className="sr-only">Sort</span>
       <select aria-label="Sort products" value={value} onChange={(event) => {
         const params = new URLSearchParams(searchParams.toString());
         const nextSort = event.currentTarget.value as CatalogSort;

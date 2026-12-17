@@ -15,7 +15,20 @@ type CollectionPageProps = {
 export async function generateMetadata({ params }: CollectionPageProps): Promise<Metadata> {
   const { handle } = await params;
   if (handle !== "all") return { title: "Collection not found" };
-  return { title: "All Products", description: "Browse the complete Delta Gym Wear catalog." };
+  return {
+    title: "All Products",
+    description: "Browse the complete Delta Gym Wear catalog.",
+    alternates: { canonical: "/collections/all" },
+    openGraph: {
+      title: "All Products | Delta Gym Wear",
+      description: "Browse the complete Delta Gym Wear catalog.",
+    },
+    twitter: {
+      card: "summary",
+      title: "All Products | Delta Gym Wear",
+      description: "Browse the complete Delta Gym Wear catalog.",
+    },
+  };
 }
 
 export default async function CollectionPage({ params, searchParams }: CollectionPageProps) {
@@ -23,5 +36,5 @@ export default async function CollectionPage({ params, searchParams }: Collectio
   const filters = parseCatalogSearchParams(rawSearchParams);
   const collection = await getPublishedCollection(handle, filters);
   if (!collection) notFound();
-  return <CatalogView title={collection.title} products={collection.products} filters={filters} facets={collection.facets} />;
+  return <CatalogView title={collection.title} products={collection.products} filters={filters} facets={collection.facets} clearHref="/collections/all" />;
 }

@@ -31,8 +31,7 @@ async function loadOrder(orderNumber: string): Promise<Order | null> {
 }
 
 async function canViewOrder(order: Order): Promise<boolean> {
-  if (await hasPlacedOrder(order.orderNumber)) return true;
-  if (!order.customerId) return false;
+  if (!order.customerId) return hasPlacedOrder(order.id);
 
   const user = await getAuthenticatedUser();
   if (!user) return false;

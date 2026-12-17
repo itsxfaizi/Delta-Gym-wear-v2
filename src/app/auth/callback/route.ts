@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { safeNextPath } from "@/features/account/schemas";
+import { ensureCustomerId } from "@/server/account/customers";
 import { createSupabaseServerClient } from "@/server/auth/supabase";
 
 /**
@@ -16,11 +17,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(new URL("/login?error=link", request.url));
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-  if (error) {
-    console.error("auth callback: code exchange failed", error);
+    if (error) {
+      console.error("auth callback: code exchange failed", error);
+      return NextResponse.redirect(new URL("/login?error=link", request.url));
+    }
+
+    if (data.user) {
+      await ensureCustomerId(data.user.id, {
+        email: data.user.email ?? "",
+        fullName: (data.user.user_metadata?.full_name as string | undefined) ?? null,
+      }).catch((err) => {
+        console.error("auth callback: customer link failed", err);
+      });
+    }
+  } catch (error) {
+    console.error("auth callback: supabase unavailable", error);
     return NextResponse.redirect(new URL("/login?error=link", request.url));
   }
 

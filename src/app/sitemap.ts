@@ -3,6 +3,8 @@ import type { MetadataRoute } from "next";
 import { listPublishedProducts } from "@/features/catalog/queries";
 import { siteUrl } from "@/lib/structured-data";
 
+export const dynamic = "force-dynamic";
+
 const STATIC_PATHS = ["/", "/shop", "/collections/all"] as const;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
