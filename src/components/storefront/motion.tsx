@@ -20,11 +20,15 @@ export function useReveal<T extends HTMLElement>() {
     const element = ref.current;
     if (!element) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (typeof IntersectionObserver === "undefined") {
+      queueMicrotask(() => setRevealed(true));
+      return;
+    }
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       setRevealed(true);
       observer.disconnect();
-    }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+    }, { threshold: 0.01 });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

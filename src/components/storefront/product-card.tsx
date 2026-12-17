@@ -6,9 +6,16 @@ import { FavoriteButton } from "./favorites";
 
 /** First grid row is eager so the catalog's LCP image is not deferred. */
 const EAGER_CARD_COUNT = 3;
+const CARD_IMAGE_SIZES = "(max-width: 31rem) 92vw, (max-width: 48rem) 46vw, (max-width: 64rem) 36vw, 28vw";
+const importedPlaceholder = /^https:\/\/(?:picsum\.photos|fastly\.picsum\.photos)(?:\/|$)/i;
 
 export function ProductCard({ product, index = 0 }: { product: CatalogProduct; index?: number }) {
   const image = product.images[0];
+  const alternate = product.source === "database" && image?.src
+    ? product.images.slice(1).find(({ src }) =>
+        src && !importedPlaceholder.test(src) && src.split("#")[0] !== image.src.split("#")[0],
+      )
+    : undefined;
   const price = formatMoney(product.priceAmount, product.currency);
   const compareAt = product.compareAtPriceAmount;
   const originalPrice = compareAt !== null && Number.isSafeInteger(compareAt) && Number.isSafeInteger(product.priceAmount)
@@ -26,12 +33,13 @@ export function ProductCard({ product, index = 0 }: { product: CatalogProduct; i
             src={image.src}
             alt={`${image.alt || product.title}${seedNote}`}
             fill
-            sizes="(max-width: 31rem) 92vw, (max-width: 64rem) 46vw, 30vw"
+            sizes={CARD_IMAGE_SIZES}
             loading={index < EAGER_CARD_COUNT ? "eager" : "lazy"}
           />
         ) : (
           <span className="product-image-placeholder" aria-hidden="true" />
         )}
+        {alternate ? <Image className="product-image-alternate" src={alternate.src} alt="" aria-hidden="true" fill sizes={CARD_IMAGE_SIZES} /> : null}
         {percentOff > 0 ? <span className="product-discount" aria-hidden="true">{percentOff}% OFF</span> : null}
       </Link>
       <FavoriteButton productId={product.id} title={product.title} />

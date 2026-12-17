@@ -65,7 +65,7 @@ function isCheckoutAction(request: Request) {
 async function prepareCheckout(page: Page, handle: string, email: string, qty = 1) {
   await page.goto(`/products/${handle}`);
   await page.getByRole("radio", { name: "M", exact: true }).click();
-  if (qty > 1) await page.locator("#pdp-quantity").fill(String(qty));
+  if (qty > 1) await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill(String(qty));
   await page.getByRole("button", { name: "ADD TO CART" }).click();
   await page.getByRole("link", { name: "Checkout" }).first().click();
   await page.getByLabel("Email", { exact: true }).fill(email);

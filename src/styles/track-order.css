@@ -48,8 +48,9 @@
 
 .track-field label {
   color: var(--color-ink-soft);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -141,6 +142,7 @@
   margin: 0;
   padding: 0.25rem 0.625rem;
   border: 1px solid currentcolor;
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -185,6 +187,7 @@
 }
 
 .track-timeline-label {
+  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -210,9 +213,10 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-4);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 750;
-  letter-spacing: 0.14em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -237,8 +241,11 @@
 }
 
 .track-courier dd,
-.track-totals dd {
+.track-totals dd,
+.track-lines li span:last-child {
   margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 

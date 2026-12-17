@@ -8,8 +8,8 @@ import { isVariantPurchasable, lowStockLabel, maxPurchasableQuantity } from "@/f
 import type { CatalogProduct } from "@/features/catalog/types";
 
 import { FavoriteButton } from "./favorites";
-import { useCart } from "./storefront-shell";
 import { Reveal } from "./motion";
+import { useCart } from "./storefront-shell";
 
 const MAX_LINE_QUANTITY = 99;
 
@@ -41,6 +41,7 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
   const sizes = [...new Set(product.variants.map((candidate) => candidate.size).filter(Boolean))] as string[];
   const variant = product.variants.find((candidate) => candidate.color === color && candidate.size === size);
   const displayedPrice = variant ?? product;
+  const activeImage = product.images[selectedImage] ?? product.images[0];
   const seedNote = product.source === "development-seed" ? " — development seed image" : "";
 
   const isColorPurchasable = (candidateColor: string) =>
@@ -91,17 +92,19 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
   return (
     <main className="pdp-page">
       <Reveal variant="pdp-gallery" className="pdp-gallery-motion"><div className="pdp-gallery">
-        {product.images[selectedImage]?.src ?? product.images[0]?.src ? (
-          <Image className="pdp-main-image" style={{ width: "100%", height: "auto" }} src={product.images[selectedImage]?.src ?? product.images[0].src} width={638} height={720} alt={`${product.images[selectedImage]?.alt ?? product.title}${seedNote}`} priority />
-        ) : (
-          <div className="product-image-placeholder pdp-main-image" role="img" aria-label={product.title} />
-        )}
+        <div className="pdp-media">
+          {activeImage?.src ? (
+            <Image className="pdp-main-image" src={activeImage.src} fill sizes="(max-width: 47.99rem) 92vw, (max-width: 90rem) 49vw, 640px" alt={`${activeImage.alt || product.title}${seedNote}`} loading="eager" fetchPriority={selectedImage === 0 ? "high" : "auto"} />
+          ) : (
+            <div className="product-image-placeholder pdp-main-image" role="img" aria-label={product.title} />
+          )}
+        </div>
         {product.images.length > 1 ? (
           <div className="thumbnail-row" role="group" aria-label={`${product.title} images`}>
             {product.images.map((image, index) => (
               <button
                 type="button"
-                key={image.src}
+                key={`${image.src}-${index}`}
                 // Selection is exposed programmatically, not only through the border.
                 aria-pressed={selectedImage === index}
                 aria-label={image.alt || `${product.title}, image ${index + 1}`}
@@ -114,16 +117,14 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
           </div>
         ) : null}
       </div></Reveal>
-      <Reveal variant="pdp-details" className="pdp-details-motion"><section className="pdp-details">
-        <p className="section-label">Delta / Product</p>
+      <Reveal variant="pdp-details" className="pdp-details-motion"><section className="pdp-details" aria-labelledby="pdp-title">
         <div className="pdp-title-row">
-          <h1>{product.title}</h1>
+          <h1 id="pdp-title">{product.title}</h1>
           <FavoriteButton productId={product.id} title={product.title} variant="pdp" />
         </div>
         {product.rating !== null && product.reviewCount > 0 ? <div className="rating" aria-label={`${product.rating} out of 5 stars, ${product.reviewCount} reviews`}>★★★★★ <span>({product.reviewCount})</span></div> : null}
         <p className="price">{formatMoney(displayedPrice.priceAmount, displayedPrice.currency)}</p>
         {variant && lowStockLabel(variant) ? <p className="stock-note" role="status">{lowStockLabel(variant)}</p> : null}
-        {product.description ? <p className="description">{product.description}</p> : null}
         <fieldset className="variant-fieldset">
           <legend id="colour-options-label">COLOUR <span>{color}</span></legend>
           <div className="color-options" role="radiogroup" aria-labelledby="colour-options-label">
@@ -180,10 +181,10 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
         <div className="pdp-purchase">
           <div className="quantity">
             <button type="button" aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => changeQuantity(quantity - 1)}><span aria-hidden="true">−</span></button>
-            <label className="sr-only" htmlFor="pdp-quantity">Quantity</label>
             {/* One native control: typeable, arrow-key steppable, and announced. */}
             <input
               id="pdp-quantity"
+              aria-label="Quantity"
               className="quantity-input"
               type="number"
               min={1}
@@ -200,7 +201,7 @@ export function ProductDetailView({ product }: { product: CatalogProduct }) {
         {error ? <p role="alert" className="form-error">{error}</p> : null}
         {/* The shell's cart live region already announces the add; this is its visible twin. */}
         {confirmation ? <p className="form-success" aria-hidden="true">{confirmation}</p> : null}
-        {product.description ? <details><summary>PRODUCT DETAILS</summary><p>{product.description}</p></details> : null}
+        {product.description ? <details className="pdp-garment-details" open><summary>Garment details</summary><p>{product.description}</p></details> : null}
       </section></Reveal>
     </main>
   );

@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { OWNER_PASSWORD, signInAsOwner } from "./helpers";
 import { test, usesDevelopmentCatalog } from "./storefront-fixture";
 
-test("home preserves white hero header controls, sticky navbar, compact logo, no pause buttons, contentinfo landmark, SEO, CSP, and zero idle cart writes", async ({
+test("home preserves white hero header controls, sticky navbar, responsive logo, no pause buttons, contentinfo landmark, SEO, CSP, and zero idle cart writes", async ({
   page,
 }) => {
   const cartWrites: string[] = [];
@@ -32,22 +32,54 @@ test("home preserves white hero header controls, sticky navbar, compact logo, no
   expect(iconFilter).toContain("invert(1)");
 
   // Compact header logo, no intrusive pause pills, seamless hero video looping with discreet icon control, and bounded tests roll
-  const desktopLogoBox = await page.locator(".brand img").boundingBox();
-  expect((desktopLogoBox?.width ?? 999) <= 92).toBe(true);
+  await expect(page.locator(".brand img")).toHaveCSS("width", "112px");
   await expect(page.getByRole("button", { name: /Pause background video|Pause statement animation/i })).toHaveCount(0);
   await expect(page.locator(".landing-hero-video")).toBeAttached();
-  const heroVideoLoop = await page.locator(".landing-hero-video").evaluate((el: HTMLVideoElement) => el.loop);
-  expect(heroVideoLoop).toBe(true);
+  await expect(page.locator(".landing-hero-video")).toHaveClass(/is-ready/);
+  const desktopHandoff = await page.evaluate(() => {
+    const poster = document.querySelector<HTMLImageElement>(".landing-hero-poster");
+    const video = document.querySelector<HTMLVideoElement>(".landing-hero-video");
+    if (!poster || !video) return null;
+    const pRect = poster.getBoundingClientRect();
+    const vRect = video.getBoundingClientRect();
+    return {
+      loop: video.loop,
+      paused: video.paused,
+      posterPos: getComputedStyle(poster).objectPosition,
+      videoPos: getComputedStyle(video).objectPosition,
+      aligned: pRect.width === vRect.width && pRect.height === vRect.height && pRect.top === vRect.top,
+    };
+  });
+  expect(desktopHandoff).toEqual({
+    loop: true,
+    paused: false,
+    posterPos: "0% 38%",
+    videoPos: "0% 38%",
+    aligned: true,
+  });
   const heroToggle = page.locator("[data-hero-video-toggle]");
   await expect(heroToggle).toBeVisible();
   const toggleBox = await heroToggle.boundingBox();
   expect((toggleBox?.width ?? 999) <= 48 && (toggleBox?.height ?? 999) <= 48).toBe(true);
   const testsAnim = await page.locator(".landing-tests-roll").evaluate((el) => {
     const cs = getComputedStyle(el);
-    return { duration: parseFloat(cs.animationDuration), iterations: cs.animationIterationCount };
+    const win = el.parentElement;
+    const winPadTop = win ? parseFloat(getComputedStyle(win).paddingTop) : -1;
+    const items = [...el.querySelectorAll<HTMLElement>("li")];
+    const unclipped = items.every((li) => li.scrollWidth <= (win?.clientWidth ?? 0) + 2);
+    return {
+      duration: parseFloat(cs.animationDuration),
+      iterations: cs.animationIterationCount,
+      winPadTop,
+      unclipped,
+    };
   });
-  expect(testsAnim.duration).toBeLessThanOrEqual(5);
-  expect(testsAnim.iterations).toBe("1");
+  expect(testsAnim).toEqual({
+    duration: 6,
+    iterations: "infinite",
+    winPadTop: 0,
+    unclipped: true,
+  });
 
   // Sticky/fixed navbar stays pinned at viewport top on scroll and acquires backdrop on /
   await page.evaluate(() => window.scrollTo(0, 600));
@@ -66,13 +98,31 @@ test("home preserves white hero header controls, sticky navbar, compact logo, no
   const eyebrowColor = await page.locator(".landing-philosophy-copy > p:first-child").evaluate((el) => getComputedStyle(el).color);
   expect(eyebrowColor).toBe("rgb(133, 91, 0)");
 
-  // F-03 mobile: MENU trigger is white over the dark hero and logo stays compact at 360px
+  // F-03 mobile: MENU trigger is white over the dark hero and logo fits between the header controls at 360px
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => window.scrollTo(0, 0));
   const menuColor = await page.locator(".menu-trigger").evaluate((el) => getComputedStyle(el).color);
   expect(menuColor).toBe("rgb(255, 255, 255)");
-  const mobileLogoBox = await page.locator(".brand img").boundingBox();
-  expect((mobileLogoBox?.width ?? 999) <= 80).toBe(true);
+  const mobileLogo = page.locator(".brand img");
+  await expect(mobileLogo).toHaveCSS("width", "80px");
+  expect(await mobileLogo.evaluate((image) => {
+    const header = image.closest("header");
+    const menu = header?.querySelector(".menu-trigger");
+    const actions = header?.querySelector(".header-actions");
+    if (!menu || !actions) return false;
+    const logo = image.getBoundingClientRect();
+    return menu.getBoundingClientRect().right <= logo.left && logo.right <= actions.getBoundingClientRect().left;
+  })).toBe(true);
+  const mobileHandoff = await page.evaluate(() => {
+    const poster = document.querySelector<HTMLImageElement>(".landing-hero-poster");
+    const video = document.querySelector<HTMLVideoElement>(".landing-hero-video");
+    return {
+      posterPos: poster ? getComputedStyle(poster).objectPosition : null,
+      videoPos: video ? getComputedStyle(video).objectPosition : null,
+      aligned: Boolean(poster && video && poster.getBoundingClientRect().width === video.getBoundingClientRect().width),
+    };
+  });
+  expect(mobileHandoff).toEqual({ posterPos: "38% 24%", videoPos: "38% 24%", aligned: true });
   expect(cspErrors).toHaveLength(0);
 });
 
@@ -82,6 +132,11 @@ test("cart drawer closes on item link navigation, enforces stock ceilings, and /
 }) => {
   await page.goto(`/products/${stockProduct.handle}`, { waitUntil: "networkidle" });
 
+  // PDP entrance animations settle visible without hiding content, and title uses restored baseline styling
+  await expect(page.locator(".motion-reveal--pdp-gallery")).toHaveClass(/is-visible/);
+  await expect(page.locator(".motion-reveal--pdp-details")).toHaveClass(/is-visible/);
+  await expect(page.locator("#pdp-title")).toHaveCSS("text-transform", "none");
+
   // JSON-LD has absolute image URLs
   const ldRaw = await page.locator('script[type="application/ld+json"]').first().textContent();
   const ld = JSON.parse(ldRaw ?? "{}");
@@ -89,7 +144,7 @@ test("cart drawer closes on item link navigation, enforces stock ceilings, and /
 
   // Add full stock (12) of M -> drawer '+' must be disabled and re-adding on PDP must report max-reached error
   await page.getByRole("radio", { name: stockProduct.inStock, exact: true }).click();
-  await page.locator("#pdp-quantity").fill("12");
+  await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("12");
   await page.getByRole("button", { name: "ADD TO CART" }).click();
   const dialog = page.locator("[data-cart-dialog]");
   await expect(dialog).toBeVisible();
@@ -98,7 +153,7 @@ test("cart drawer closes on item link navigation, enforces stock ceilings, and /
   // Close drawer, try adding 1 more -> honest max-reached error (not "Added 1 item")
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await page.locator("#pdp-quantity").fill("1");
+  await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("1");
   await page.getByRole("button", { name: "ADD TO CART" }).click();
   await expect(page.getByText(/maximum available quantity/i)).toBeVisible();
 
@@ -136,8 +191,12 @@ test("catalog search focus, /collections/all clear link, footer links, sitemap, 
   await page.goto("/collections/all?q=no-match-zzz", { waitUntil: "networkidle" });
   expect(await page.locator(".catalog-empty a").getAttribute("href")).toBe("/collections/all");
 
-  // F-18: Search icon focuses #product-search on /shop + sticky navbar stays pinned on scroll
+  // F-18: Search icon focuses #product-search on /shop + sticky navbar stays pinned + cards reveal cleanly without campaign banner
   await page.goto("/shop", { waitUntil: "networkidle" });
+  await expect(page.locator(".catalog-heading")).toHaveCount(0);
+  await expect(page.locator(".catalog-category-nav h1")).toHaveCount(1);
+  await expect(page.locator(".motion-reveal--cards").first()).toHaveClass(/is-visible/);
+  await expect(page.locator(".motion-reveal--cards").first()).toHaveCSS("opacity", "1");
   await page.evaluate(() => window.scrollTo(0, 500));
   const shopHeaderBox = await page.locator(".site-header").boundingBox();
   expect(Math.abs(shopHeaderBox?.y ?? 99)).toBeLessThan(2);

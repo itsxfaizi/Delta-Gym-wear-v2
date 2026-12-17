@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
-import { Oswald, Outfit } from "next/font/google";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { FavoritesProvider } from "@/components/storefront/favorites";
 import type { AccountState } from "@/components/account/account-menu";
 import { getAuthenticatedUser } from "@/server/auth/session";
-
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
-const oswald = Oswald({ subsets: ["latin"], weight: "600", variable: "--font-oswald" });
 
 /** Resolved here so the header never has to ask Supabase from the client. */
 async function loadAccountState(): Promise<AccountState> {
@@ -27,7 +23,7 @@ async function loadAccountState(): Promise<AccountState> {
 export default async function StoreLayout({ children }: Readonly<{ children: ReactNode }>) {
   const account = await loadAccountState();
   return (
-    <div data-route-surface="store" className={`${outfit.variable} ${oswald.variable}`}>
+    <div data-route-surface="store">
       <FavoritesProvider>
         <StorefrontShell account={account}>{children}</StorefrontShell>
       </FavoritesProvider>

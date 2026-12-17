@@ -93,8 +93,9 @@
 .account-field label,
 .account-checkbox {
   color: var(--color-ink-soft);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -234,8 +235,9 @@
 
 .account-summary dt {
   color: var(--color-ink-soft);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -296,13 +298,16 @@
 }
 
 .order-number {
+  font-family: var(--font-mono);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
 
 .order-status {
   padding: 0 var(--space-2);
   background: var(--color-surface);
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -326,11 +331,16 @@
 
 .order-date {
   color: var(--color-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .order-total {
   margin-inline-start: auto !important;
+  font-family: var(--font-mono);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .order-items {
@@ -384,6 +394,7 @@
   margin: 0 0 var(--space-2);
   padding: 0 var(--space-2);
   background: var(--color-accent);
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.1em;

@@ -22,3 +22,30 @@ test.each([null, 0, 599900, 599899, Number.NaN])("omits promotions without a val
   expect(container.querySelector("del")).toBeNull();
   await waitFor(() => expect(screen.getByRole("button", { name: /favorite/i })).toBeEnabled());
 });
+
+test("shows an alternate only for a distinct published product image", async () => {
+  const { container } = render(
+    <ProductCard product={{
+      ...product,
+      source: "database",
+      images: [
+        { src: "/front.jpg", alt: "Front" },
+        { src: "/front.jpg#duplicate", alt: "Duplicate" },
+        { src: "https://picsum.photos/seed/placeholder/500", alt: "Placeholder" },
+        { src: "/back.jpg", alt: "Back" },
+      ],
+    }} />,
+    { wrapper: FavoritesProvider },
+  );
+
+  const alternate = container.querySelector(".product-image-alternate");
+  expect(alternate).toHaveAttribute("src", expect.stringContaining("back.jpg"));
+  expect(alternate).toHaveAttribute("alt", "");
+  await waitFor(() => expect(screen.getByRole("button", { name: /favorite/i })).toBeEnabled());
+});
+
+test("keeps development seed crops out of the alternate view", async () => {
+  const { container } = render(<ProductCard product={product} />, { wrapper: FavoritesProvider });
+  expect(container.querySelector(".product-image-alternate")).toBeNull();
+  await waitFor(() => expect(screen.getByRole("button", { name: /favorite/i })).toBeEnabled());
+});

@@ -312,7 +312,7 @@ export function StorefrontShell({
             : null}
         </nav>
         <Link className="brand" href="/" aria-label="Delta Gym Wear home">
-          <Image src={isHome ? "/design-reference/assets/delta-logo.svg" : "/design-reference/assets/delta-logo-dark.svg"} width={88} height={22} style={{ height: "auto" }} alt="Delta Gym Wear" priority unoptimized />
+          <Image src={isHome ? "/design-reference/assets/delta-logo.svg" : "/design-reference/assets/delta-logo-dark.svg"} width={112} height={28} alt="Delta Gym Wear" priority unoptimized />
         </Link>
         <div className="header-actions">
           <Link

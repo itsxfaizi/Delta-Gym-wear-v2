@@ -55,9 +55,9 @@ export function HomeView() {
         <HomeScene sceneId="hero" className="landing-hero" aria-labelledby="landing-title">
           <LandingHeroMedia />
           <div className="landing-hero-copy">
-            {/* Two fixed lines on wide screens (client mockup); spans wrap freely when narrow. */}
+            {/* Four-line left stack sitting clear of the runner across desktop and mobile. */}
             <h1 id="landing-title" data-reveal style={reveal(0)}>
-              <span>Built for those who</span> <span><em>train</em> with intent.</span>
+              <span>Built for</span> <span>those who</span> <span><em>train</em> with</span> <span>intent.</span>
             </h1>
             <p data-reveal style={reveal(1)}>Gymwear for the work you put in. For men and women who show up, put in the reps, and keep building.</p>
             {/* data-reveal sits on a wrapper, never on .landing-cta: its transition rule would

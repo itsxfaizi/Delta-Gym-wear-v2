@@ -45,8 +45,10 @@ export function LandingHeroMedia() {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     let idleId: number | null = null;
     const schedule = () => {
+      if (idleId !== null) window.clearTimeout(idleId);
       if (query.matches) {
         setMotionAllowed(false);
+        setVideoReady(false);
         return;
       }
       // Defer video mount past first paint so the priority hero poster wins LCP uncontested.
@@ -143,7 +145,8 @@ export function LandingHeroMedia() {
   return (
     <>
       <div ref={containerRef} className="landing-hero-media" aria-hidden="true">
-        <Image className="landing-hero-poster" src={HERO_POSTER} alt="" fill sizes="100vw" priority />
+        {/* Size for the height-led cover crop, up to the source resolution. */}
+        <Image className="landing-hero-poster" src={HERO_POSTER} alt="" fill sizes="(width < 48rem) min(960px, 150vh), min(960px, 178vh)" preload />
         {motionAllowed ? (
           <video
             ref={videoRef}
@@ -153,11 +156,12 @@ export function LandingHeroMedia() {
             loop
             muted
             playsInline
-            poster={HERO_POSTER}
             preload="auto"
             onCanPlay={() => {
-              setVideoReady(true);
               if (!userPausedRef.current) tryPlay();
+            }}
+            onPlaying={() => {
+              setVideoReady(true);
             }}
             onEnded={(event) => {
               if (!userPausedRef.current) {
